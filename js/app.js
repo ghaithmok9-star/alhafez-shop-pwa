@@ -17,8 +17,6 @@ import {
   saveExpense,
   deleteExpense,
   importAllData,
-  clearAllData,
-  loadDemoData,
   roundByCurrency
 } from './db.js';
 
@@ -2009,34 +2007,6 @@ function bindEvents() {
     } catch {
       showToast('تعذر طلب إذن الإشعارات', 'error');
     }
-  });
-
-  // تحميل بيانات تجريبية وتصفير البيانات
-  const triggerLoadDemo = async () => {
-    if (
-      state.data.invoices.length > 0 &&
-      !confirm('سيتم استبدال البيانات الحالية ببيانات تجريبية لاختبار التطبيق. هل تريد المتابعة؟')
-    ) {
-      return;
-    }
-    await loadDemoData();
-    state.homePeriod = 'monthly';
-    syncHomePeriodPills();
-    await refreshData();
-    switchTab('home');
-    showToast('تم تحميل البيانات التجريبية بنجاح ✨ (يمكنك اختبار كل التبويبات الآن)', 'success', 4200);
-  };
-
-  $('btn-load-demo').addEventListener('click', triggerLoadDemo);
-  $('btn-welcome-demo').addEventListener('click', triggerLoadDemo);
-
-  $('btn-clear-all').addEventListener('click', async () => {
-    if (!confirm('تحذير: هل أنت متأكد من مسح جميع الأصناف والفواتير والديون لتصفير التطبيق؟')) return;
-    if (!confirm('تأكيد نهائي: لا يمكن التراجع بدون نسخة احتياطية .json. هل تريد التصفير الآن؟')) return;
-    await clearAllData();
-    await refreshData();
-    switchTab('home');
-    showToast('تم تصفير جميع البيانات بنجاح — التطبيق جاهز للبدء من جديد', 'info', 4000);
   });
 
   // زر تثبيت PWA

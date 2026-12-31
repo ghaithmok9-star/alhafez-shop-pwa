@@ -211,10 +211,9 @@
       <!-- تلميح البداية عند عدم وجود بيانات -->
       <div id="empty-welcome-card" class="card welcome-card hidden">
         <h3>مرحباً بك في تطبيق محل كهربائيات - وكيل الحافظ 👋</h3>
-        <p>يمكنك البدء مباشرة بإدخال جرد البداية (الرصيد الافتتاحي) أو تجربة التطبيق فوراً ببيانات تجريبية جاهزة.</p>
+        <p>ابدأ بإضافة أصناف محلك الموجودة حالياً مع كمياتها في المخزن، لتبدأ البيع والشراء وحساب الأرباح فوراً.</p>
         <div class="btn-row">
-          <button type="button" class="btn btn-primary" data-action="new-opening">📦 إدخال جرد البداية</button>
-          <button type="button" class="btn btn-outline-primary" id="btn-welcome-demo">✨ تحميل بيانات تجريبية</button>
+          <button type="button" class="btn btn-primary" data-jump="stock:all">➕ إضافة أصناف المحل (جرد البداية)</button>
         </div>
       </div>
     </section>
@@ -404,22 +403,6 @@
             </div>
             <button type="submit" class="btn btn-primary btn-block">💾 حفظ الإعدادات</button>
           </form>
-        </div>
-
-        <!-- أدوات الاختبار والتجربة -->
-        <div class="card danger-zone-card">
-          <h3>🧪 أدوات التجربة والتسليم</h3>
-          <p class="muted">
-            يمكنك تحميل بيانات تجريبية جاهزة لاختبار كافة الميزات، ثم تصفير التطبيق بالكامل قبل تسليمه لصاحب المحل.
-          </p>
-          <div class="btn-row">
-            <button type="button" class="btn btn-outline-primary" id="btn-load-demo">
-              ✨ تحميل بيانات تجريبية
-            </button>
-            <button type="button" class="btn btn-outline-danger" id="btn-clear-all">
-              🗑️ تصفير كافة البيانات
-            </button>
-          </div>
         </div>
       </div>
     </section>
