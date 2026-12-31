@@ -1,5 +1,6 @@
 android/build/
 *.apk
+!downloads/*.apk
 *.keystore
 *.jks
 *.idsig

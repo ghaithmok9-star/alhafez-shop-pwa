@@ -54,17 +54,17 @@ alhafez-shop-pwa/
 
 ---
 
-## 🚀 رابط التطبيق المباشر (GitHub Pages)
+## 🚀 رابط التطبيق المباشر (GitHub Pages & Android APK)
 
 - **رابط تطبيق الويب (PWA):** [https://ghaithmok9-star.github.io/alhafez-shop-pwa/](https://ghaithmok9-star.github.io/alhafez-shop-pwa/)
-- **رابط تحميل تطبيق الأندرويد (APK جاهز للإرسال للعميل):** [تحميل alhafez-shop-v1.0.apk من Releases](https://github.com/ghaithmok9-star/alhafez-shop-pwa/releases/latest)
+- **تحميل مباشر لتطبيق الأندرويد (APK جاهز للإرسال للعميل):** [اضغط هنا لتحميل alhafez-shop-v1.0.apk](https://github.com/ghaithmok9-star/alhafez-shop-pwa/raw/main/downloads/alhafez-shop-v1.0.apk)
 
 ---
 
 ## 📲 التثبيت على هاتف صاحب المحل (Android / iOS)
 
 - **عبر ملف الـ APK (الأسهل والأسرع لأندرويد — بدون إنترنت نهائياً):**
-  1. حمّل ملف `alhafez-shop-v1.0.apk` من صفحة [Releases](https://github.com/ghaithmok9-star/alhafez-shop-pwa/releases/latest) وأرسله لصاحب المحل عبر واتساب أو تلغرام.
+  1. حمّل ملف [alhafez-shop-v1.0.apk](https://github.com/ghaithmok9-star/alhafez-shop-pwa/raw/main/downloads/alhafez-shop-v1.0.apk) وأرسله لصاحب المحل عبر واتساب أو تلغرام.
   2. يضغط صاحب المحل على الملف ويختار **تثبيت (Install)** (مع السماح بالتثبيت من مصادر غير معروفة مرة واحدة فقط).
   3. يعمل التطبيق مباشرة من الشاشة الرئيسية باسم **«وكيل الحافظ»** وبشكل مستقل تماماً دون الحاجة للإنترنت حتى عند أول تشغيل، مع دعم مشاركة الفواتير والنسخ الاحتياطي عبر واتساب وتلغرام.
 
