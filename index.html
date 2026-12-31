@@ -1,0 +1,935 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0D47A1" />
+  <meta name="description" content="تطبيق إدارة المبيعات والمشتريات والمخزن والديون لمحل كهربائيات - وكيل الحافظ (يعمل بدون إنترنت بالكامل)" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="وكيل الحافظ" />
+
+  <title>محل كهربائيات - وكيل الحافظ</title>
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+
+  <!-- خط Cairo العربي الحديث مع دعم العمل دون إنترنت عبر Service Worker وخط احتياطي مناسب -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <!-- الترويسة العلوية الثابتة -->
+  <header class="app-header">
+    <div class="header-main">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">⚡</div>
+        <div class="brand-text">
+          <h1 id="header-shop-name">محل كهربائيات - وكيل الحافظ</h1>
+          <div class="brand-meta">
+            <span class="offline-pill" id="offline-status-pill">● يعمل بدون إنترنت</span>
+            <span class="rate-pill" id="header-rate-pill" title="سعر الصرف الافتراضي">1$ = 14,500 ل.س</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button type="button" class="icon-btn install-btn hidden" id="btn-install-pwa" title="تثبيت التطبيق على الشاشة الرئيسية">
+          <span>📲</span>
+          <span class="btn-label-sm">تثبيت</span>
+        </button>
+        <button type="button" class="icon-btn" id="btn-open-paper-ledger" title="ملخص الدفتر الورقي (5 أرقام)">
+          <span>📓</span>
+          <span class="btn-label-sm">الدفتر</span>
+        </button>
+        <button type="button" class="icon-btn bell-btn" id="btn-open-reminders" title="التذكيرات والجرد الدوري">
+          <span>🔔</span>
+          <span class="bell-dot hidden" id="reminder-bell-dot"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- شريط التذكيرات الذكية داخل التطبيق (يومي / أسبوعي / شهري) -->
+  <section id="reminder-banners" class="reminder-banners hidden" aria-live="polite"></section>
+
+  <!-- المحتوى الرئيسي للتبويبات الأربعة -->
+  <main class="app-main">
+    <!-- ==================== 1. الرئيسية (الجدول الاقتصادي / الأرباح) ==================== -->
+    <section id="view-home" class="tab-view active" aria-label="الرئيسية والجدول الاقتصادي">
+      <!-- أزرار الإجراءات السريعة الكبيرة -->
+      <div class="quick-actions-grid">
+        <button type="button" class="qa-btn qa-sale" data-action="new-sale">
+          <span class="qa-icon">🛒</span>
+          <span class="qa-title">بيع جديد</span>
+        </button>
+        <button type="button" class="qa-btn qa-purchase" data-action="new-purchase">
+          <span class="qa-icon">🚚</span>
+          <span class="qa-title">شراء بضاعة</span>
+        </button>
+        <button type="button" class="qa-btn qa-expense" data-action="new-expense">
+          <span class="qa-icon">💸</span>
+          <span class="qa-title">تسجيل مصروف</span>
+        </button>
+      </div>
+
+      <!-- فلاتر الفترة الزمنية السريعة -->
+      <div class="card filter-card">
+        <div class="period-pills" id="home-period-pills">
+          <button type="button" class="pill active" data-period="daily">يومي</button>
+          <button type="button" class="pill" data-period="weekly">أسبوعي</button>
+          <button type="button" class="pill" data-period="monthly">شهري</button>
+          <button type="button" class="pill" data-period="yearly">سنوي</button>
+          <button type="button" class="pill" data-period="custom">فترة مخصصة</button>
+        </div>
+
+        <div id="custom-date-box" class="custom-date-box hidden">
+          <div class="date-field">
+            <label for="custom-start-date">من تاريخ</label>
+            <input type="date" id="custom-start-date" />
+          </div>
+          <div class="date-field">
+            <label for="custom-end-date">إلى تاريخ</label>
+            <input type="date" id="custom-end-date" />
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-apply-custom-date">تطبيق</button>
+        </div>
+
+        <div class="period-caption">
+          <span>الفترة المعروضة:</span>
+          <strong id="home-period-label">اليوم</strong>
+        </div>
+      </div>
+
+      <!-- بطاقة صافي الربح الرئيسية -->
+      <div class="profit-hero-card">
+        <div class="profit-hero-top">
+          <div>
+            <span class="profit-label">صافي الربح للفترة (مفصول حسب العملة)</span>
+            <div class="profit-sub" id="home-gross-profit-note">الربح الإجمالي قبل المصاريف</div>
+          </div>
+          <button type="button" class="btn-glass" id="btn-home-paper-ledger">📓 ملخص الدفتر</button>
+        </div>
+        <div class="dual-money-hero">
+          <div class="money-box">
+            <span class="currency-tag usd-tag">دولار ($)</span>
+            <strong id="stat-net-profit-usd" class="hero-num">$0</strong>
+          </div>
+          <div class="money-divider"></div>
+          <div class="money-box">
+            <span class="currency-tag syp-tag">ليرة سورية (ل.س)</span>
+            <strong id="stat-net-profit-syp" class="hero-num">0 ل.س</strong>
+          </div>
+        </div>
+      </div>
+
+      <!-- بطاقات الجدول الاقتصادي المفصول بالعملتين -->
+      <div class="stats-grid">
+        <div class="stat-card stat-green" data-jump="invoices:sale">
+          <div class="stat-header">
+            <span class="stat-icon">📈</span>
+            <span class="stat-title">إجمالي المبيعات</span>
+          </div>
+          <div class="stat-usd" id="stat-sales-usd">$0</div>
+          <div class="stat-syp" id="stat-sales-syp">0 ل.س</div>
+          <div class="stat-foot" id="stat-sales-count">0 فاتورة</div>
+        </div>
+
+        <div class="stat-card stat-blue" data-jump="invoices:purchase">
+          <div class="stat-header">
+            <span class="stat-icon">📦</span>
+            <span class="stat-title">إجمالي المشتريات</span>
+          </div>
+          <div class="stat-usd" id="stat-purchases-usd">$0</div>
+          <div class="stat-syp" id="stat-purchases-syp">0 ل.س</div>
+          <div class="stat-foot" id="stat-purchases-count">0 فاتورة</div>
+        </div>
+
+        <div class="stat-card stat-red" id="card-expenses-summary">
+          <div class="stat-header">
+            <span class="stat-icon">🧾</span>
+            <span class="stat-title">المصاريف</span>
+          </div>
+          <div class="stat-usd" id="stat-expenses-usd">$0</div>
+          <div class="stat-syp" id="stat-expenses-syp">0 ل.س</div>
+          <div class="stat-foot" id="stat-expenses-count">0 مصروف</div>
+        </div>
+
+        <div class="stat-card stat-teal">
+          <div class="stat-header">
+            <span class="stat-icon">💰</span>
+            <span class="stat-title">المقبوض الفعلي (صندوق)</span>
+          </div>
+          <div class="stat-usd" id="stat-cashin-usd">$0</div>
+          <div class="stat-syp" id="stat-cashin-syp">0 ل.س</div>
+          <div class="stat-foot">مبيعات نقدية + قبض ديون</div>
+        </div>
+
+        <div class="stat-card stat-orange" data-jump="parties:customers">
+          <div class="stat-header">
+            <span class="stat-icon">🤝</span>
+            <span class="stat-title">الديون التي لنا (زبائن)</span>
+          </div>
+          <div class="stat-usd" id="stat-receivables-usd">$0</div>
+          <div class="stat-syp" id="stat-receivables-syp">0 ل.س</div>
+          <div class="stat-foot">إجمالي الديون المستحقة لنا</div>
+        </div>
+
+        <div class="stat-card stat-danger-soft" data-jump="parties:suppliers">
+          <div class="stat-header">
+            <span class="stat-icon">🏢</span>
+            <span class="stat-title">الديون التي علينا (تجار)</span>
+          </div>
+          <div class="stat-usd" id="stat-payables-usd">$0</div>
+          <div class="stat-syp" id="stat-payables-syp">0 ل.س</div>
+          <div class="stat-foot">إجمالي المتبقي للتجار</div>
+        </div>
+      </div>
+
+      <!-- تنبيه نقص المخزون -->
+      <div id="home-low-stock-card" class="card alert-card hidden">
+        <div class="section-row">
+          <h3>⚠️ تنبيه نقص المخزون</h3>
+          <button type="button" class="link-btn" data-jump="stock:low">عرض الكل</button>
+        </div>
+        <div id="home-low-stock-list" class="low-stock-chips"></div>
+      </div>
+
+      <!-- مصاريف الفترة المحددة -->
+      <div class="card">
+        <div class="section-row">
+          <h3>💸 مصاريف الفترة</h3>
+          <button type="button" class="btn btn-sm btn-outline-danger" data-action="new-expense">+ إضافة مصروف</button>
+        </div>
+        <div id="home-expenses-list" class="simple-list"></div>
+      </div>
+
+      <!-- تلميح البداية عند عدم وجود بيانات -->
+      <div id="empty-welcome-card" class="card welcome-card hidden">
+        <h3>مرحباً بك في تطبيق محل كهربائيات - وكيل الحافظ 👋</h3>
+        <p>يمكنك البدء مباشرة بإدخال جرد البداية (الرصيد الافتتاحي) أو تجربة التطبيق فوراً ببيانات تجريبية جاهزة.</p>
+        <div class="btn-row">
+          <button type="button" class="btn btn-primary" data-action="new-opening">📦 إدخال جرد البداية</button>
+          <button type="button" class="btn btn-outline-primary" id="btn-welcome-demo">✨ تحميل بيانات تجريبية</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. الفواتير (بيع / شراء / رصيد افتتاحي) ==================== -->
+    <section id="view-invoices" class="tab-view" aria-label="الفواتير">
+      <div class="action-bar-3">
+        <button type="button" class="btn btn-success btn-lg-touch" data-action="new-sale">
+          <span>🛒</span> فاتورة بيع
+        </button>
+        <button type="button" class="btn btn-primary btn-lg-touch" data-action="new-purchase">
+          <span>🚚</span> فاتورة شراء
+        </button>
+        <button type="button" class="btn btn-accent btn-lg-touch" data-action="new-opening">
+          <span>📦</span> جرد بداية
+        </button>
+      </div>
+
+      <div class="card search-filter-card">
+        <div class="search-input-wrap">
+          <span class="search-ico">🔍</span>
+          <input
+            type="search"
+            id="invoice-search"
+            placeholder="بحث برقم الفاتورة، الزبون، التاجر، الصنف، أو الرقم التسلسلي للكفالة..."
+          />
+        </div>
+        <div class="filter-chips" id="invoice-filter-chips">
+          <button type="button" class="chip active" data-filter="all">الكل</button>
+          <button type="button" class="chip" data-filter="sale">بيع</button>
+          <button type="button" class="chip" data-filter="purchase">شراء</button>
+          <button type="button" class="chip" data-filter="opening_balance">رصيد افتتاحي</button>
+          <button type="button" class="chip" data-filter="debt">بدين متبقي</button>
+          <button type="button" class="chip" data-filter="cancelled">ملغاة / مرتجع</button>
+        </div>
+      </div>
+
+      <div class="accounting-note">
+        🔒 قاعدة محاسبية: يُمنع حذف أي فاتورة نهائياً للحفاظ على دقة الجرد؛ يمكنك التعديل أو الإلغاء/المرتجع مع بقاء السجل موثقاً.
+      </div>
+
+      <div id="invoices-list" class="cards-stack"></div>
+    </section>
+
+    <!-- ==================== 3. المخزن (الأصناف والجرد) ==================== -->
+    <section id="view-stock" class="tab-view" aria-label="المخزن والجرد">
+      <div class="stock-summary-banner">
+        <div class="ss-item">
+          <span class="ss-lbl">عدد الأصناف</span>
+          <strong id="stock-total-products">0</strong>
+        </div>
+        <div class="ss-item">
+          <span class="ss-lbl">إجمالي القطع</span>
+          <strong id="stock-total-qty">0</strong>
+        </div>
+        <div class="ss-item ss-warn">
+          <span class="ss-lbl">نقص مخزون</span>
+          <strong id="stock-low-count">0</strong>
+        </div>
+      </div>
+
+      <div class="card stock-value-card">
+        <span class="sv-label">قيمة المخزون الحالي (بسعر الشراء):</span>
+        <div class="sv-values">
+          <span class="badge-usd" id="stock-val-usd">$0</span>
+          <span class="badge-syp" id="stock-val-syp">0 ل.س</span>
+        </div>
+      </div>
+
+      <div class="action-bar-2">
+        <button type="button" class="btn btn-primary btn-lg-touch" id="btn-add-product">
+          <span>➕</span> إضافة صنف جديد
+        </button>
+        <button type="button" class="btn btn-accent btn-lg-touch" data-action="new-opening">
+          <span>📦</span> جرد بداية (رصيد افتتاحي)
+        </button>
+      </div>
+
+      <div class="card search-filter-card">
+        <div class="search-input-wrap">
+          <span class="search-ico">🔍</span>
+          <input type="search" id="stock-search" placeholder="ابحث باسم الجهاز أو الموديل (مثال: براد الحافظ)..." />
+        </div>
+        <div class="filter-chips" id="stock-category-chips"></div>
+      </div>
+
+      <div id="stock-list" class="cards-stack"></div>
+    </section>
+
+    <!-- ==================== 4. العملاء والتجار (الديون والنسخ الاحتياطي) ==================== -->
+    <section id="view-parties" class="tab-view" aria-label="العملاء والتجار والنسخ الاحتياطي">
+      <div class="sub-tabs" id="parties-subtabs">
+        <button type="button" class="sub-tab active" data-subtab="customers">👥 الزبائن</button>
+        <button type="button" class="sub-tab" data-subtab="suppliers">🏢 التجار</button>
+        <button type="button" class="sub-tab" data-subtab="backup">🛡️ النسخ والإعدادات</button>
+      </div>
+
+      <!-- قسم الزبائن والتجار -->
+      <div id="subview-directory">
+        <div class="action-bar-2">
+          <button type="button" class="btn btn-primary btn-lg-touch" id="btn-add-party">
+            <span>➕</span> <span id="btn-add-party-label">إضافة زبون جديد</span>
+          </button>
+          <button type="button" class="btn btn-success btn-lg-touch" id="btn-new-payment">
+            <span>💵</span> <span id="btn-new-payment-label">سند قبض (تسديد دين)</span>
+          </button>
+        </div>
+
+        <div class="card search-filter-card">
+          <div class="search-input-wrap">
+            <span class="search-ico">🔍</span>
+            <input type="search" id="party-search" placeholder="بحث بالاسم أو رقم الهاتف..." />
+          </div>
+          <label class="toggle-inline">
+            <input type="checkbox" id="party-only-debt" />
+            <span>عرض أصحاب الديون فقط</span>
+          </label>
+        </div>
+
+        <div id="parties-list" class="cards-stack"></div>
+      </div>
+
+      <!-- قسم النسخ الاحتياطي والإعدادات -->
+      <div id="subview-backup" class="hidden">
+        <!-- الحماية الثلاثية للبيانات -->
+        <div class="card backup-hero-card">
+          <h3>🛡️ نظام الحماية الثلاثي للبيانات</h3>
+          <p class="muted">
+            بياناتك محفوظة محلياً داخل هاتفك بدون إنترنت. لضمان عدم ضياعها أبداً في حال تبديل الهاتف أو تلفه، استخدم النسخ الاحتياطي بانتظام:
+          </p>
+          <div class="backup-status-row">
+            <span>آخر نسخة احتياطية:</span>
+            <strong id="settings-last-backup-label">لم يتم أخذ نسخة بعد</strong>
+          </div>
+
+          <div class="backup-actions-stack">
+            <button type="button" class="btn btn-primary btn-lg-touch btn-block" id="btn-backup-share">
+              📤 حفظ ومشاركة نسخة احتياطية (.json) عبر واتساب / تلغرام
+            </button>
+            <button type="button" class="btn btn-outline-primary btn-block" id="btn-backup-download">
+              ⬇️ تنزيل النسخة الاحتياطية (.json) على الهاتف فقط
+            </button>
+            <button type="button" class="btn btn-outline-secondary btn-block" id="btn-restore-trigger">
+              📥 استعادة نسخة احتياطية سابقة (.json)
+            </button>
+            <input type="file" id="restore-file-input" accept=".json,application/json" class="hidden" />
+          </div>
+        </div>
+
+        <!-- ملخص الدفتر الورقي + جرد الخميس -->
+        <div class="card">
+          <h3>📓 الدفتر الورقي والتذكيرات الدورية</h3>
+          <div class="btn-stack">
+            <button type="button" class="btn btn-accent btn-block" id="btn-settings-paper-ledger">
+              📓 فتح ملخص الدفتر الورقي (أهم 5 أرقام)
+            </button>
+            <button type="button" class="btn btn-outline-primary btn-block" id="btn-open-weekly-guide">
+              🗓️ فتح نافذة الجرد الأسبوعي (3 خطوات)
+            </button>
+            <button type="button" class="btn btn-outline-secondary btn-block" id="btn-enable-notifications">
+              🔔 تفعيل إشعارات المتصفح (<span id="notif-permission-state">غير مفعل</span>)
+            </button>
+          </div>
+        </div>
+
+        <!-- إعدادات المحل وسعر الصرف -->
+        <div class="card">
+          <h3>⚙️ إعدادات المحل</h3>
+          <form id="settings-form" class="form-stack">
+            <div class="form-group">
+              <label for="set-shop-name">اسم المحل (يظهر على الفواتير والصور)</label>
+              <input type="text" id="set-shop-name" required />
+            </div>
+            <div class="form-group">
+              <label for="set-shop-phone">رقم هاتف المحل (اختياري للكفالة)</label>
+              <input type="tel" id="set-shop-phone" placeholder="مثال: 0944123456" />
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="set-exchange-rate">سعر الصرف الافتراضي (ل.س / 1$)</label>
+                <input type="number" id="set-exchange-rate" min="1" step="any" required />
+              </div>
+              <div class="form-group">
+                <label for="set-low-stock">تنبيه نقص المخزون عند (قطعة)</label>
+                <input type="number" id="set-low-stock" min="0" step="1" required />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-block">💾 حفظ الإعدادات</button>
+          </form>
+        </div>
+
+        <!-- أدوات الاختبار والتجربة -->
+        <div class="card danger-zone-card">
+          <h3>🧪 أدوات التجربة والتسليم</h3>
+          <p class="muted">
+            يمكنك تحميل بيانات تجريبية جاهزة لاختبار كافة الميزات، ثم تصفير التطبيق بالكامل قبل تسليمه لصاحب المحل.
+          </p>
+          <div class="btn-row">
+            <button type="button" class="btn btn-outline-primary" id="btn-load-demo">
+              ✨ تحميل بيانات تجريبية
+            </button>
+            <button type="button" class="btn btn-outline-danger" id="btn-clear-all">
+              🗑️ تصفير كافة البيانات
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- شريط التنقل السفلي الثابت (4 تبويبات رئيسية فقط) -->
+  <nav class="bottom-nav" aria-label="التنقل الرئيسي">
+    <button type="button" class="nav-item active" data-tab="home">
+      <span class="nav-icon">📊</span>
+      <span class="nav-label">الرئيسية</span>
+    </button>
+    <button type="button" class="nav-item" data-tab="invoices">
+      <span class="nav-icon">🧾</span>
+      <span class="nav-label">الفواتير</span>
+    </button>
+    <button type="button" class="nav-item" data-tab="stock">
+      <span class="nav-icon">📦</span>
+      <span class="nav-label">المخزن</span>
+    </button>
+    <button type="button" class="nav-item" data-tab="parties">
+      <span class="nav-icon">👥</span>
+      <span class="nav-label">العملاء والتجار</span>
+    </button>
+  </nav>
+
+  <!-- ==================== النوافذ المنبثقة (Modals) ==================== -->
+
+  <!-- 1. نافذة إنشاء / تعديل فاتورة -->
+  <div id="modal-invoice-form" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="modal-invoice-form"></div>
+    <div class="modal-sheet modal-lg">
+      <div class="modal-header">
+        <h2 id="inv-modal-title">فاتورة بيع جديدة</h2>
+        <button type="button" class="close-btn" data-close-modal="modal-invoice-form" aria-label="إغلاق">✕</button>
+      </div>
+      <form id="invoice-form" class="modal-body form-stack">
+        <input type="hidden" id="inv-id" />
+        <input type="hidden" id="inv-type" value="sale" />
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="inv-currency">عملة الفاتورة</label>
+            <select id="inv-currency">
+              <option value="USD">دولار أمريكي ($)</option>
+              <option value="SYP">ليرة سورية (ل.س)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="inv-exchange-rate">سعر الصرف (للمرجع)</label>
+            <input type="number" id="inv-exchange-rate" min="1" step="any" required />
+          </div>
+        </div>
+
+        <div class="form-group" id="inv-party-group">
+          <div class="label-row">
+            <label for="inv-party" id="inv-party-label">الزبون</label>
+            <button type="button" class="link-btn" id="btn-inline-add-party">+ إضافة جديد</button>
+          </div>
+          <select id="inv-party"></select>
+        </div>
+
+        <div class="form-group">
+          <label for="inv-date">تاريخ ووقت الفاتورة</label>
+          <input type="datetime-local" id="inv-date" required />
+        </div>
+
+        <!-- أصناف الفاتورة -->
+        <div class="items-section">
+          <div class="label-row">
+            <strong>📦 أصناف الفاتورة</strong>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="btn-add-inv-row">+ إضافة صنف</button>
+          </div>
+          <div id="inv-items-container" class="inv-items-container"></div>
+        </div>
+
+        <!-- ملخص المبالغ والمدفوع -->
+        <div class="invoice-totals-box">
+          <div class="total-line">
+            <span>إجمالي الفاتورة:</span>
+            <strong id="inv-live-total">$0</strong>
+          </div>
+
+          <div id="inv-payment-fields">
+            <div class="form-group">
+              <div class="label-row">
+                <label for="inv-paid">المبلغ المدفوع الآن</label>
+                <div class="quick-pay-btns">
+                  <button type="button" class="mini-pill" id="btn-pay-full">خالص (الكل)</button>
+                  <button type="button" class="mini-pill" id="btn-pay-zero">آجل (0)</button>
+                </div>
+              </div>
+              <input type="number" id="inv-paid" min="0" step="any" value="0" />
+            </div>
+
+            <div class="total-line debt-line">
+              <span>المتبقي (دين):</span>
+              <strong id="inv-live-remaining">$0</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="inv-notes">ملاحظات (اختياري)</label>
+          <input type="text" id="inv-notes" placeholder="مثال: كفالة سنتين / توصيل مجاني..." />
+        </div>
+
+        <div class="modal-footer-sticky">
+          <button type="submit" class="btn btn-primary btn-lg-touch btn-block" id="btn-save-invoice">
+            💾 حفظ الفاتورة
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 2. نافذة تفاصيل الفاتورة والمشاركة الفورية -->
+  <div id="modal-invoice-detail" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="modal-invoice-detail"></div>
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="inv-detail-title">تفاصيل الفاتورة</h2>
+        <button type="button" class="close-btn" data-close-modal="modal-invoice-detail" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="modal-body" id="inv-detail-body"></div>
+    </div>
+  </div>
+
+  <!-- 3. نافذة إلغاء / مرتجع فاتورة -->
+  <div id="modal-cancel-invoice" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="modal-cancel-invoice"></div>
+    <div class="modal-sheet modal-sm">
+      <div class="modal-header">
+        <h2>↩️ إلغاء / مرتجع فاتورة</h2>
+        <button type="button" class="close-btn" data-close-modal="modal-cancel-invoice" aria-label="إغلاق">✕</button>
+      </div>
+      <form id="cancel-invoice-form" class="modal-body form-stack">
+        <input type="hidden" id="cancel-inv-id" />
+        <p class="warning-box">
+          سيتم تغيير حالة الفاتورة إلى <strong>"ملغاة / مرتجع"</strong> وإعادة ضبط كميات المخزون والديون تلقائياً، مع بقاء الفاتورة محفوظة في السجل للتوثيق المحاسبي.
+        </p>
+        <div class="form-group">
+          <label for="cancel-reason">سبب الإلغاء أو المرتجع</label>
+          <input type="text" id="cancel-reason" placeholder="مثال: مرتجع من الزبون / خطأ بالإدخال..." required />
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn btn-outline-secondary" data-close-modal="modal-cancel-invoice">تراجع</button>
+          <button type="submit" class="btn btn-danger">تأكيد الإلغاء / المرتجع</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 4. نافذة إضافة / تعديل صنف -->
+  <div id="modal-product-form" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="modal-product-form"></div>
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="prod-modal-title">إضافة صنف جديد</h2>
+        <button type="button" class="close-btn" data-close-modal="modal-product-form" aria-label="إغلاق">✕</button>
+      </div>
+      <form id="product-form" class="modal-body form-stack">
+        <input type="hidden" id="prod-id" />
+        <div class="form-group">
+          <label for="prod-name">اسم الصنف *</label>
+          <input type="text" id="prod-name" placeholder="مثال: براد الحافظ نوفروست 22 قدم" required />
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="prod-model">الموديل / الرمز</label>
+            <input type="text" id="prod-model" placeholder="مثال: HF-NF22" />
+          </div>
+          <div class="form-group">
+            <label for="prod-category">التصنيف</label>
+            <select id="prod-category">
+              <option value="برادات">برادات</option>
+              <option value="غسالات">غسالات</option>
+              <option value="شاشات">شاشات</option>
+              <option value="مكيفات">مكيفات</option>
+              <option value="أفران وغازات">أفران وغازات</option>
+              <option value="مراوح">مراوح</option>
+              <option value="أجهزة صغيرة">أجهزة صغيرة</option>
+              <option value="أخرى">أخرى</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="prod-currency">عملة تسعير الصنف</label>
+          <select id="prod-currency">
+            <option value="USD">دولار أمريكي ($)</option>
+            <option value="SYP">ليرة سورية (ل.س)</option>
+          </select>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="prod-buy-price">سعر الشراء الافتراضي</label>
+            <input type="number" id="prod-buy-price" min="0" step="any" required />
+          </div>
+          <div class="form-group">
+            <label for="prod-sell-price">سعر البيع الافتراضي</label>
+            <input type="number" id="prod-sell-price" min="0" step="any" required />
+          </div>
+        </div>
+
+        <div class="form-group" id="prod-initial-stock-group">
+          <label for="prod-initial-stock">الكمية الموجودة حالياً في المحل (اختياري - تُسجل كرصيد افتتاحي)</label>
+          <input type="number" id="prod-initial-stock" min="0" step="1" value="0" />
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-lg-touch btn-block">💾 حفظ الصنف</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 5. نافذة حركة صنف بالتاريخ -->
+  <div id="modal-product-ledger" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="modal-product-ledger"></div>
+    <div class="modal-sheet modal-lg">
+      <div class="modal-header">
+        <h2 id="ledger-prod-title">حركة الصنف</h2>
+        <button type="button" class="close-btn" data-close-modal="modal-product-ledger" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="ledger-prod-id" />
+        <div class="custom-date-box">
+          <div class="date-field">
+            <label for="ledger-start">من تاريخ</label>
+            <input type="date" id="ledger-start" />
+          </div>
+          <div class="date-field">
+            <label for="ledger-end">إلى تاريخ</label>
+            <input type="date" id="ledger-end" />
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-ledger-filter">تحديث</button>
+        </div>
+
+        <div class="ledger-equation-grid">
+          <div class="eq-box">
+            <span>الرصيد السابق</span>
+            <strong id="ledger-prev">0</strong>
+          </div>
+          <div class="eq-box eq-in">
+            <span>+ الداخل</span>
+            <strong id="ledger-in">0</strong>
+          </div>
+          <div class="eq-box eq-out">
+            <span>- الخارج</span>
+            <strong id="ledger-out">0</strong>
+          </div>
+          <div class="eq-box eq-bal">
+            <span>= المتبقي</span>
+            <strong id="ledger-end-bal">0</strong>
+          </div>
+        </div>
+
+        <div id="ledger-rows" class="cards-stack"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. نافذة إضافة / تعديل زبون أو تاجر -->
+  <div id="modal-party-form" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="modal-party-form"></div>
+    <div class="modal-sheet modal-sm">
+      <div class="modal-header">
+        <h2 id="party-modal-title">إضافة زبون جديد</h2>
+        <button type="button" class="close-btn" data-close-modal="modal-party-form" aria-label="إغلاق">✕</button>
+      </div>
+      <form id="party-form" class="modal-body form-stack">
+        <input type="hidden" id="party-id" />
+        <div class="form-group">
+          <label for="party-type">النوع</label>
+          <select id="party-type">
+            <option value="customer">زبون (عميل)</option>
+            <option value="supplier">تاجر / مورد (مثل شركة الحافظ)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="party-name">الاسم الكامل *</label>
+          <input type="text" id="party-name" placeholder="أدخل الاسم..." required />
+        </div>
+        <div class="form-group">
+          <label for="party-phone">رقم الهاتف</label>
+          <input type="tel" id="party-phone" placeholder="مثال: 0944..." />
+        </div>
+        <div class="form-group">
+          <label for="party-notes">ملاحظات</label>
+          <input type="text" id="party-notes" placeholder="العنوان أو تفاصيل إضافية..." />
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg-touch btn-block">💾 حفظ</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 7. نافذة كشف حساب زبون / تاجر -->
+  <div id="modal-party-statement" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="modal-party-statement"></div>
+    <div class="modal-sheet modal-lg">
+      <div class="modal-header">
+        <h2 id="stmt-party-title">كشف الحساب</h2>
+        <button type="button" class="close-btn" data-close-modal="modal-party-statement" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="modal-body" id="stmt-party-body"></div>
+    </div>
+  </div>
+
+  <!-- 8. نافذة سند قبض / دفع (مع دعم الدفع بعملة مختلفة!) -->
+  <div id="modal-payment-form" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="modal-payment-form"></div>
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="pay-modal-title">💵 سند قبض من زبون</h2>
+        <button type="button" class="close-btn" data-close-modal="modal-payment-form" aria-label="إغلاق">✕</button>
+      </div>
+      <form id="payment-form" class="modal-body form-stack">
+        <div class="form-group">
+          <label for="pay-direction">نوع الحركة</label>
+          <select id="pay-direction">
+            <option value="in">قبض دفعة من زبون (تخفيض دين لنا)</option>
+            <option value="out">دفع دفعة لتاجر / مورد (تخفيض دين علينا)</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="pay-party">الزبون / التاجر *</label>
+          <select id="pay-party" required></select>
+        </div>
+
+        <!-- عرض الدين الحالي للشخص المختار -->
+        <div id="pay-party-debt-preview" class="debt-preview-box hidden"></div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="pay-target-currency">عملة الدين المراد تسديده</label>
+            <select id="pay-target-currency">
+              <option value="USD">دين بالدولار ($)</option>
+              <option value="SYP">دين بالليرة (ل.س)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="pay-actual-currency">العملة المقبوضة/المدفوعة فعلياً</label>
+            <select id="pay-actual-currency">
+              <option value="USD">دولار ($)</option>
+              <option value="SYP">ليرة سورية (ل.س)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="pay-amount">المبلغ الفعلي (بالعملة المقبوضة/المدفوعة) *</label>
+          <input type="number" id="pay-amount" min="0.01" step="any" placeholder="أدخل المبلغ..." required />
+        </div>
+
+        <!-- صندوق التحويل التلقائي عند اختلاف العملتين -->
+        <div id="pay-conversion-box" class="conversion-box hidden">
+          <div class="form-group">
+            <label for="pay-exchange-rate">سعر الصرف اليوم (كم ليرة = 1 دولار)</label>
+            <input type="number" id="pay-exchange-rate" min="1" step="any" />
+          </div>
+          <div class="conversion-result" id="pay-conversion-result">
+            سيتم خصم $0 من الدين
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="pay-date">التاريخ والوقت</label>
+          <input type="datetime-local" id="pay-date" required />
+        </div>
+
+        <div class="form-group">
+          <label for="pay-notes">ملاحظات</label>
+          <input type="text" id="pay-notes" placeholder="مثال: دفعة على الحساب..." />
+        </div>
+
+        <button type="submit" class="btn btn-success btn-lg-touch btn-block">✅ حفظ السند وتحديث الرصيد</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 9. نافذة تسجيل مصروف يومي -->
+  <div id="modal-expense-form" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="modal-expense-form"></div>
+    <div class="modal-sheet modal-sm">
+      <div class="modal-header">
+        <h2>💸 تسجيل مصروف يومي</h2>
+        <button type="button" class="close-btn" data-close-modal="modal-expense-form" aria-label="إغلاق">✕</button>
+      </div>
+      <form id="expense-form" class="modal-body form-stack">
+        <div class="form-group">
+          <label for="exp-title">بيان المصروف *</label>
+          <input type="text" id="exp-title" placeholder="مثال: كهرباء، أجرة نقل، ضيافة، إيجار..." required />
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="exp-amount">المبلغ *</label>
+            <input type="number" id="exp-amount" min="0.01" step="any" required />
+          </div>
+          <div class="form-group">
+            <label for="exp-currency">العملة</label>
+            <select id="exp-currency">
+              <option value="SYP">ليرة سورية (ل.س)</option>
+              <option value="USD">دولار ($)</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="exp-date">التاريخ والوقت</label>
+          <input type="datetime-local" id="exp-date" required />
+        </div>
+        <div class="form-group">
+          <label for="exp-notes">ملاحظات (اختياري)</label>
+          <input type="text" id="exp-notes" placeholder="تفاصيل إضافية..." />
+        </div>
+        <button type="submit" class="btn btn-danger btn-lg-touch btn-block">💾 حفظ المصروف</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 10. نافذة ملخص الدفتر الورقي (أهم 5 أرقام فقط) -->
+  <div id="modal-paper-ledger" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="modal-paper-ledger"></div>
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2>📓 ملخص الدفتر الورقي (5 أرقام)</h2>
+        <button type="button" class="close-btn" data-close-modal="modal-paper-ledger" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">انقل هذه الأرقام الخمسة المختصرة إلى دفترك الورقي في دقيقة واحدة:</p>
+        <div class="period-pills" id="paper-period-pills">
+          <button type="button" class="pill active" data-paper-period="daily">اليوم</button>
+          <button type="button" class="pill" data-paper-period="weekly">هذا الأسبوع</button>
+          <button type="button" class="pill" data-paper-period="monthly">هذا الشهر</button>
+        </div>
+        <div id="paper-ledger-content" class="paper-notebook"></div>
+        <div class="btn-row" style="margin-top: 14px;">
+          <button type="button" class="btn btn-success" id="btn-share-paper-ledger">📤 مشاركة / نسخ الملخص</button>
+          <button type="button" class="btn btn-outline-secondary" data-close-modal="modal-paper-ledger">إغلاق</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 11. نافذة التذكير الأسبوعي الإرشادي (3 خطوات) -->
+  <div id="modal-weekly-guide" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="modal-weekly-guide"></div>
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2>🗓️ جرد ونسخ احتياطي أسبوعي</h2>
+        <button type="button" class="close-btn" data-close-modal="modal-weekly-guide" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="modal-body form-stack">
+        <p class="muted">حافظ على أمان حساباتك في 3 خطوات بسيطة وسريعة:</p>
+
+        <div class="guide-step">
+          <div class="step-num">1</div>
+          <div class="step-content">
+            <h4>نقل ملخص الأسبوع للدفتر الورقي</h4>
+            <div id="weekly-guide-summary" class="mini-notebook"></div>
+          </div>
+        </div>
+
+        <div class="guide-step">
+          <div class="step-num">2</div>
+          <div class="step-content">
+            <h4>تصدير نسخة احتياطية (.json)</h4>
+            <p class="muted">أرسل الملف إلى نفسك على واتساب أو تلغرام (الرسائل المحفوظة).</p>
+            <button type="button" class="btn btn-primary btn-block" id="btn-weekly-backup-now">
+              📤 تصدير ومشاركة النسخة الآن
+            </button>
+          </div>
+        </div>
+
+        <div class="guide-step">
+          <div class="step-num">3</div>
+          <div class="step-content">
+            <h4>تأكيد الإتمام وتصفير العداد</h4>
+            <button type="button" class="btn btn-success btn-lg-touch btn-block" id="btn-weekly-mark-done">
+              ✅ تم الجرد والنسخ الاحتياطي
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 12. نافذة معاينة استعادة النسخة الاحتياطية -->
+  <div id="modal-restore-preview" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" data-close-modal="modal-restore-preview"></div>
+    <div class="modal-sheet modal-sm">
+      <div class="modal-header">
+        <h2>📥 تأكيد استعادة النسخة الاحتياطية</h2>
+        <button type="button" class="close-btn" data-close-modal="modal-restore-preview" aria-label="إغلاق">✕</button>
+      </div>
+      <div class="modal-body form-stack">
+        <div id="restore-preview-details" class="info-box"></div>
+        <p class="warning-box">
+          تنبيه: استعادة هذه النسخة ستستبدل البيانات الحالية بالكامل بالبيانات الموجودة داخل الملف.
+        </p>
+        <div class="btn-row">
+          <button type="button" class="btn btn-outline-secondary" data-close-modal="modal-restore-preview">إلغاء</button>
+          <button type="button" class="btn btn-primary" id="btn-confirm-restore">✅ نعم، استعادة البيانات</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- حاوية الإشعارات العائمة (Toasts) -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
