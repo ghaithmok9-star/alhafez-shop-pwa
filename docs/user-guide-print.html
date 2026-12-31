@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <title>دليل استعمال تطبيق محل كهربائيات - وكيل الحافظ</title>
+  <style>
+    @page {
+      size: A4;
+      margin: 10mm 12mm 10mm 12mm;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: "DejaVu Sans", "Noto Color Emoji", Arial, sans-serif;
+      color: #1E293B;
+      background: #FFFFFF;
+      font-size: 12px;
+      line-height: 1.58;
+      direction: rtl;
+    }
+
+    .page {
+      page-break-after: always;
+      break-after: page;
+      position: relative;
+      height: 275mm;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .page:last-child {
+      page-break-after: auto;
+      break-after: auto;
+    }
+
+    /* الترويسة الزرقاء للغلاف */
+    .cover-banner {
+      background: linear-gradient(135deg, #0D47A1 0%, #1565C0 60%, #0288D1 100%);
+      color: #FFFFFF;
+      border-radius: 16px;
+      padding: 16px 20px;
+      text-align: center;
+      margin-bottom: 12px;
+      border-bottom: 5px solid #81D4FA;
+    }
+
+    .cover-logo {
+      display: inline-block;
+      width: 50px;
+      height: 50px;
+      line-height: 50px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.18);
+      border: 2px solid rgba(255, 255, 255, 0.35);
+      font-size: 26px;
+      margin-bottom: 6px;
+    }
+
+    .cover-banner h1 {
+      margin: 2px 0 4px;
+      font-size: 21px;
+      font-weight: 700;
+    }
+
+    .cover-banner .subtitle {
+      font-size: 13.5px;
+      color: #E3F2FD;
+      margin: 0;
+    }
+
+    .cover-pill {
+      display: inline-block;
+      margin-top: 8px;
+      background: rgba(255, 255, 255, 0.2);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      padding: 4px 14px;
+      border-radius: 99px;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+
+    /* ترويسة الصفحات الداخلية */
+    .page-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 3px solid #0D47A1;
+      padding-bottom: 6px;
+      margin-bottom: 11px;
+    }
+
+    .page-header h2 {
+      margin: 0;
+      font-size: 16.5px;
+      color: #0D47A1;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .page-badge {
+      background: #E3F2FD;
+      color: #0D47A1;
+      font-weight: 700;
+      font-size: 11px;
+      padding: 3px 10px;
+      border-radius: 99px;
+      border: 1px solid #90CAF9;
+    }
+
+    /* تذييل الصفحة */
+    .page-footer {
+      margin-top: auto;
+      padding-top: 7px;
+      border-top: 1px solid #CBD5E1;
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: #64748B;
+    }
+
+    /* الصناديق التوضيحية */
+    .box {
+      border-radius: 11px;
+      padding: 10px 14px;
+      margin-bottom: 10px;
+      border: 1.5px solid #CBD5E1;
+      background: #F8FAFC;
+    }
+
+    .box-blue {
+      background: #EFF6FF;
+      border-color: #93C5FD;
+      border-right: 5px solid #0D47A1;
+    }
+
+    .box-green {
+      background: #ECFDF5;
+      border-color: #86EFAC;
+      border-right: 5px solid #1B8A5A;
+    }
+
+    .box-orange {
+      background: #FFF7ED;
+      border-color: #FDBA74;
+      border-right: 5px solid #EF6C00;
+    }
+
+    .box-red {
+      background: #FEF2F2;
+      border-color: #FCA5A5;
+      border-right: 5px solid #C62828;
+    }
+
+    .box-gold {
+      background: #FFFDF2;
+      border-color: #E2C97E;
+      border-right: 5px solid #B45309;
+    }
+
+    .box h3 {
+      margin: 0 0 5px;
+      font-size: 13.8px;
+      color: #0D47A1;
+    }
+
+    .box-green h3 { color: #14532D; }
+    .box-orange h3 { color: #9A3412; }
+    .box-red h3 { color: #991B1B; }
+    .box-gold h3 { color: #92400E; }
+
+    p {
+      margin: 0 0 5px;
+    }
+
+    /* شارات الأزرار الملونة المطابقة للتطبيق */
+    .btn-pill {
+      display: inline-block;
+      padding: 1px 8px;
+      border-radius: 7px;
+      font-weight: 700;
+      font-size: 11.2px;
+      color: #FFFFFF;
+      vertical-align: middle;
+      margin: 0 2px;
+    }
+
+    .btn-green { background: #1B8A5A; }
+    .btn-blue { background: #0D47A1; }
+    .btn-sky { background: #0288D1; }
+    .btn-red { background: #C62828; }
+    .btn-orange { background: #EF6C00; }
+    .btn-gray { background: #475569; }
+    .btn-light {
+      background: #E3F2FD;
+      color: #0D47A1;
+      border: 1px solid #90CAF9;
+    }
+
+    /* خطوات مرقمة كبيرة وواضحة */
+    .steps {
+      list-style: none;
+      margin: 5px 0 8px;
+      padding: 0;
+    }
+
+    .steps li {
+      position: relative;
+      padding: 7px 38px 7px 10px;
+      margin-bottom: 6px;
+      background: #FFFFFF;
+      border: 1.5px solid #E2E8F0;
+      border-radius: 10px;
+    }
+
+    .step-num {
+      position: absolute;
+      right: 8px;
+      top: 7px;
+      width: 23px;
+      height: 23px;
+      line-height: 23px;
+      text-align: center;
+      border-radius: 50%;
+      background: #0D47A1;
+      color: #FFFFFF;
+      font-weight: 700;
+      font-size: 12px;
+    }
+
+    .step-num.green { background: #1B8A5A; }
+    .step-num.red { background: #C62828; }
+    .step-num.orange { background: #EF6C00; }
+
+    /* شبكة التبويبات الأربعة */
+    .tabs-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin: 6px 0;
+    }
+
+    .tab-card {
+      background: #FFFFFF;
+      border: 1.5px solid #BFDBFE;
+      border-top: 4px solid #0D47A1;
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+
+    .tab-card .t-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #0D47A1;
+      margin-bottom: 3px;
+    }
+
+    .tab-card p {
+      margin: 0;
+      font-size: 11.4px;
+      color: #334155;
+    }
+
+    /* مسار التنقل */
+    .path-bar {
+      background: #F1F5F9;
+      border: 1px dashed #94A3B8;
+      border-radius: 9px;
+      padding: 6px 10px;
+      margin: 6px 0 8px;
+      font-weight: 700;
+      font-size: 11.8px;
+      color: #0F172A;
+    }
+
+    /* الجداول */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 7px 0;
+      font-size: 11.8px;
+    }
+
+    th, td {
+      border: 1.5px solid #CBD5E1;
+      padding: 6px 8px;
+      text-align: right;
+      vertical-align: middle;
+    }
+
+    th {
+      background: #0D47A1;
+      color: #FFFFFF;
+      font-weight: 700;
+    }
+
+    tr:nth-child(even) td {
+      background: #F8FAFC;
+    }
+
+    /* محاكاة مصغرة لصندوق التحويل أو المعادلة */
+    .mock-equation {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+      margin: 10px 0;
+      text-align: center;
+    }
+
+    .eq-card {
+      background: #FFFFFF;
+      border: 1.5px solid #CBD5E1;
+      border-radius: 10px;
+      padding: 8px 4px;
+    }
+
+    .eq-card small {
+      display: block;
+      font-size: 11px;
+      color: #64748B;
+      font-weight: 700;
+    }
+
+    .eq-card strong {
+      font-size: 16px;
+      color: #0D47A1;
+    }
+
+    .eq-card.in strong { color: #1B8A5A; }
+    .eq-card.out strong { color: #C62828; }
+    .eq-card.end { background: #E3F2FD; border-color: #0D47A1; }
+
+    .mock-conversion {
+      background: #FFFFFF;
+      border: 2px solid #0288D1;
+      border-radius: 12px;
+      padding: 12px 14px;
+      text-align: center;
+      font-size: 14px;
+      font-weight: 700;
+      color: #0D47A1;
+      margin: 8px 0;
+    }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .faq-item {
+      background: #F8FAFC;
+      border: 1px solid #CBD5E1;
+      border-radius: 10px;
+      padding: 9px 12px;
+      margin-bottom: 8px;
+    }
+
+    .faq-q {
+      font-weight: 700;
+      color: #0D47A1;
+      margin-bottom: 3px;
+    }
+
+    .faq-a {
+      margin: 0;
+      font-size: 12.8px;
+      color: #334155;
+    }
+
+    .notebook-box {
+      background: #FFFDF5;
+      border: 2px dashed #C2A86B;
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin: 8px 0 12px;
+    }
+
+    .notebook-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 5px 0;
+      border-bottom: 1px dashed #E2D5B0;
+      font-weight: 700;
+    }
+
+    .notebook-row:last-child {
+      border-bottom: none;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ==================== الصفحة 1: الغلاف + التثبيت + الشاشات الأربع ==================== -->
+  <section class="page">
+    <div class="cover-banner">
+      <div class="cover-logo">⚡</div>
+      <h1>دليل استعمال تطبيق «محل كهربائيات - وكيل الحافظ»</h1>
+      <p class="subtitle">شرح مبسّط جداً خطوة بخطوة لصاحب المحل — بدون أي مصطلحات معقدة</p>
+      <div class="cover-pill">يعمل على هاتفك 100% بدون إنترنت • بالليرة السورية والدولار</div>
+    </div>
+
+    <div class="box box-green">
+      <h3>🌟 اطمئن قبل أن تبدأ — لماذا هذا التطبيق سهل وآمن لك؟</h3>
+      <p>• <strong>لا يحتاج إنترنت أبداً:</strong> افتحه في أي وقت داخل المحل وسجّل مبيعاتك ومشترياتك حتى لو كانت الشبكة مقطوعة تماماً.</p>
+      <p>• <strong>لا يخلط العملات أبداً:</strong> الدولار (<span class="btn-pill btn-light">$</span>) له خانة لوحده، والليرة السورية (<span class="btn-pill btn-orange">ل.س</span>) لها خانة لوحدها في كل مكان.</p>
+      <p>• <strong>ممنوع حذف أي فاتورة بالخطأ:</strong> حتى لو ضغطت بالخطأ، لا يمكن حذف أي فاتورة نهائياً حتى لا تضيع قطعة واحدة من جردك.</p>
+    </div>
+
+    <div class="box box-blue">
+      <h3>📲 أولاً: كيف تثبّت التطبيق على هاتفك لأول مرة؟ (دقيقة واحدة فقط)</h3>
+      <ol class="steps">
+        <li>
+          <span class="step-num">1</span>
+          ستصلك رسالة على <strong>واتساب أو تلغرام</strong> فيها ملف اسمه <strong>alhafez-shop-v1.0.apk</strong> — اضغط على الملف.
+        </li>
+        <li>
+          <span class="step-num">2</span>
+          إذا سألك الهاتف: <em>«هل تسمح بتثبيت التطبيقات من هذا المصدر؟»</em> — اضغط <strong>الإعدادات</strong> ثم فعّل الزر (اجعله أزرق) وارجع خطوة للوراء.
+        </li>
+        <li>
+          <span class="step-num">3</span>
+          اضغط على كلمة <strong>«تثبيت / Install»</strong> وانتظر 3 ثوانٍ ثم اضغط <strong>«فتح / Open»</strong>.
+        </li>
+        <li>
+          <span class="step-num">4</span>
+          مبروك! ستجد على شاشة هاتفك أيقونة زرقاء عليها برق باسم <strong>«وكيل الحافظ»</strong> — افتحها يومياً كأي تطبيق عادي.
+        </li>
+      </ol>
+    </div>
+
+    <h3 style="color:#0D47A1; margin:6px 0 4px; font-size:15.5px;">🧭 الشريط السفلي في التطبيق فيه 4 أزرار فقط (كل التطبيق موجود فيها):</h3>
+    <div class="tabs-grid">
+      <div class="tab-card">
+        <div class="t-title">1. 📊 الرئيسية (الأرباح)</div>
+        <p>شاشة البداية: فيها أزرار سريعة للبيع والشراء والمصروف، وتعرض لك مبيعاتك ومصاريفك وديونك و<strong>صافي ربحك</strong>.</p>
+      </div>
+      <div class="tab-card">
+        <div class="t-title">2. 🧾 الفواتير</div>
+        <p>فيها كل فواتير البيع والشراء، وتبحث فيها بالاسم أو <strong>الرقم التسلسلي للكفالة</strong>، وتعدل أو تلغي فاتورة.</p>
+      </div>
+      <div class="tab-card">
+        <div class="t-title">3. 📦 المخزن</div>
+        <p>تعرّفك كم قطعة بقي لديك من كل جهاز، وتنبهك بالأحمر عند النقص، وتعرض لك <strong>حركة كل صنف بالتاريخ</strong>.</p>
+      </div>
+      <div class="tab-card">
+        <div class="t-title">4. 👥 العملاء والتجار</div>
+        <p>حسابات الزبائن، وحسابات التجار (مثل شركة الحافظ)، وقبض ودفع الديون، و<strong>النسخ الاحتياطي</strong> لحماية بياناتك.</p>
+      </div>
+    </div>
+
+    <div class="page-footer">
+      <span>دليل استعمال تطبيق محل كهربائيات - وكيل الحافظ</span>
+      <span>صفحة 1 من 8</span>
+    </div>
+  </section>
+
+  <!-- ==================== الصفحة 2: خطوات اليوم الأول (الإعداد + جرد البداية) ==================== -->
+  <section class="page">
+    <div class="page-header">
+      <h2>🛠️ خطوات اليوم الأول فقط (قبل أن تبيع أول قطعة)</h2>
+      <span class="page-badge">تُعمل مرة واحدة</span>
+    </div>
+
+    <p>عندما تفتح التطبيق لأول مرة، افعل هاتين الخطوتين السهلتين ليكون المحل جاهزاً للعمل 100%:</p>
+
+    <div class="box box-blue">
+      <h3>أولاً: ضبط اسم المحل ورقم الهاتف وسعر الصرف</h3>
+      <div class="path-bar">
+        المسار: اضغط <span class="btn-pill btn-blue">👥 العملاء والتجار</span> ← ثم من الأعلى <span class="btn-pill btn-sky">🛡️ النسخ والإعدادات</span> ← انزل إلى <strong>⚙️ إعدادات المحل</strong>
+      </div>
+      <ol class="steps">
+        <li>
+          <span class="step-num">1</span>
+          <strong>اسم المحل:</strong> مكتوب جاهزاً «محل كهربائيات - وكيل الحافظ» (ويمكنك تعديله — سيظهر تلقائياً على كل فاتورة ترسلها للزبائن).
+        </li>
+        <li>
+          <span class="step-num">2</span>
+          <strong>رقم هاتف المحل:</strong> اكتب رقمك ليظهر أسفل الفاتورة عندما يحتاج الزبون للكفالة.
+        </li>
+        <li>
+          <span class="step-num">3</span>
+          <strong>سعر الصرف الافتراضي:</strong> اكتب سعر صرف الدولار اليوم بالليرة (مثلاً <strong>14500</strong>). يمكنك تغييره أي يوم بسهولة.
+        </li>
+        <li>
+          <span class="step-num">4</span>
+          <strong>تنبيه نقص المخزون:</strong> اكتب مثلاً <strong>2</strong> (أي إذا بقي لديك قطعتان أو أقل من أي جهاز يظهر لك تنبيه أحمر). ثم اضغط <span class="btn-pill btn-blue">💾 حفظ الإعدادات</span>.
+        </li>
+      </ol>
+    </div>
+
+    <div class="box box-green">
+      <h3>ثانياً: إدخال البضاعة الموجودة حالياً في محلك (جرد البداية)</h3>
+      <div class="path-bar">
+        المسار: اضغط <span class="btn-pill btn-blue">📦 المخزن</span> في الأسفل ← ثم اضغط الزر الأزرق <span class="btn-pill btn-blue">➕ إضافة صنف جديد</span>
+      </div>
+      <ol class="steps">
+        <li>
+          <span class="step-num green">1</span>
+          اكتب <strong>اسم الصنف</strong> بوضوح (مثال: <em>براد الحافظ نوفروست 22 قدم</em>) والموديل (إن وجد) واختر التصنيف (برادات / غسالات / شاشات / مكيفات...).
+        </li>
+        <li>
+          <span class="step-num green">2</span>
+          اختر <strong>عملة تسعير الصنف</strong>: هل تشتريه وتبيعه بالدولار ($) أم بالليرة السورية (ل.س)؟
+        </li>
+        <li>
+          <span class="step-num green">3</span>
+          اكتب <strong>سعر الشراء (التكلفة عليك)</strong> واكتب <strong>سعر البيع للزبون</strong>. <em>(سعر الشراء مهم جداً ليحسب التطبيق ربحك الصافي بدقة!).</em>
+        </li>
+        <li>
+          <span class="step-num green">4</span>
+          في الخانة الأخيرة <strong>«الكمية الموجودة حالياً في المحل»</strong> اكتب كم قطعة موجودة الآن في محلك (مثلاً <strong>3</strong>)، ثم اضغط <span class="btn-pill btn-blue">💾 حفظ الصنف</span>.
+        </li>
+      </ol>
+    </div>
+
+    <div class="box box-gold">
+      <h3>💡 ملاحظة ذكية ومهمة جداً!</h3>
+      <p>• عند كتابة الكمية الموجودة حالياً في الخطوة (4)، يقوم التطبيق تلقائياً بتسجيلها كـ <strong>«جرد بداية / رصيد افتتاحي»</strong>؛ فلا تُحسب ديناً عليك لأي تاجر ولا تُحسب مصروفاً في يومك الأول، وتبقى حركة مخزنك دقيقة 100%.</p>
+      <p>• وإذا أردت إدخال بضاعة عدة أصناف دفعة واحدة في أول يوم، يمكنك أيضاً الضغط على زر <span class="btn-pill btn-sky">📦 جرد بداية (رصيد افتتاحي)</span> واختيار كل الأصناف معاً في ورقة واحدة!</p>
+    </div>
+
+    <div class="page-footer">
+      <span>دليل استعمال تطبيق محل كهربائيات - وكيل الحافظ</span>
+      <span>صفحة 2 من 8</span>
+    </div>
+  </section>
+
+  <!-- ==================== الصفحة 3: كيف تبيع لزبون (بيع + كفالة + واتساب) ==================== -->
+  <section class="page">
+    <div class="page-header">
+      <h2>🛒 كيف تسجّل فاتورة بيع وترسلها على واتساب؟</h2>
+      <span class="page-badge">العمل اليومي</span>
+    </div>
+
+    <p>كلما اشتريت أو بعت قطعة، افتح الشاشة <strong>الرئيسية</strong> واضغط الزر الأخضر الكبير <span class="btn-pill btn-green">🛒 بيع جديد</span>:</p>
+
+    <ol class="steps">
+      <li>
+        <span class="step-num green">1</span>
+        <strong>اختر العملة:</strong> هل البيع بالدولار ($) أم بالليرة السورية (ل.س)؟ (إذا كان الصنف مسعّراً بالدولار واخترت البيع بالليرة، سيحوّل التطبيق السعر تلقائياً حسب سعر الصرف!).
+      </li>
+      <li>
+        <span class="step-num green">2</span>
+        <strong>اختر اسم الزبون:</strong>
+        <br/>• إذا دفع الزبون <strong>كامل المبلغ نقداً</strong> ولم ترد تسجيل اسمه: اتركها على «زبون نقدي عام».
+        <br/>• إذا كان البيع <strong>بالدين</strong> (أو أردت حفظ اسمه للكفالة): اختر اسمه من القائمة، أو اضغط <span class="btn-pill btn-light">+ إضافة جديد</span> بجانب خانة الزبون لكتابة اسمه ورقم هاتفه فوراً!
+      </li>
+      <li>
+        <span class="step-num green">3</span>
+        <strong>اختر الجهاز والكمية:</strong> اختر الصنف من القائمة (سيظهر بجانبه كم قطعة متوفرة في المخزن). يتعبأ سعر البيع تلقائياً ويمكنك تعديله إذا عملت للزبون خصماً. لإضافة جهاز ثانٍ في نفس الفاتورة اضغط <span class="btn-pill btn-light">+ إضافة صنف</span>.
+      </li>
+      <li>
+        <span class="step-num green">4</span>
+        <strong>سجّل الرقم التسلسلي للكفالة (اختياري ومفيد جداً):</strong> اكتب الرقم التسلسلي المطبوع على كرتونة الجهاز (مثلاً <em>HF-22-88412</em>) في خانة «الرقم التسلسلي للجهاز».
+      </li>
+      <li>
+        <span class="step-num green">5</span>
+        <strong>المبلغ المدفوع الآن:</strong>
+        <br/>• إذا دفع كامل المبلغ: اضغط الزر الصغير <span class="btn-pill btn-light">خالص (الكل)</span>.
+        <br/>• إذا لم يدفع شيئاً (كله دين): اضغط <span class="btn-pill btn-light">آجل (0)</span>.
+        <br/>• إذا دفع جزءاً فقط (مثلاً الفاتورة 620$ ودفع 400$): اكتب <strong>400</strong> وسيحسب التطبيق تلقائياً أن <strong>المتبقي دين: $220</strong>!
+      </li>
+      <li>
+        <span class="step-num green">6</span>
+        اضغط الزر الأزرق الكبير في الأسفل <span class="btn-pill btn-blue">💾 حفظ الفاتورة</span> — سيتم خصم الجهاز من المخزن وحساب الربح وتسجيل الدين تلقائياً!
+      </li>
+    </ol>
+
+    <div class="two-col">
+      <div class="box box-green" style="margin-bottom:0;">
+        <h3>📤 مشاركة الفاتورة فوراً</h3>
+        <p>بمجرد الحفظ تظهر لك نافذة فيها زران كبيران:</p>
+        <p>• <span class="btn-pill btn-green">💬 مشاركة نص واتساب</span>: يرسل تفاصيل الفاتورة كرسالة مرتبة.</p>
+        <p>• <span class="btn-pill btn-blue">🖼️ مشاركة كصورة PNG</span>: يرسم فاتورة أنيقة باسم المحل ويرسلها كصورة للزبون أو لنفسك!</p>
+      </div>
+
+      <div class="box box-blue" style="margin-bottom:0;">
+        <h3>🔎 كيف تفحص كفالة زبون لاحقاً؟</h3>
+        <p>لو رجع لك زبون بعد 6 أشهر يسأل عن كفالة جهاز:</p>
+        <p>1. افتح تبويب <span class="btn-pill btn-blue">🧾 الفواتير</span>.</p>
+        <p>2. اكتب اسم الزبون أو <strong>الرقم التسلسلي</strong> في خانة البحث بالأعلى — ستظهر فاتورته وتاريخ الشراء فوراً!</p>
+      </div>
+    </div>
+
+    <div class="page-footer">
+      <span>دليل استعمال تطبيق محل كهربائيات - وكيل الحافظ</span>
+      <span>صفحة 3 من 8</span>
+    </div>
+  </section>
+
+  <!-- ==================== الصفحة 4: شراء بضاعة من تاجر + تعديل وإلغاء الفواتير ==================== -->
+  <section class="page">
+    <div class="page-header">
+      <h2>🚚 شراء بضاعة من تاجر (والتعديل / الإلغاء والمرتجع)</h2>
+      <span class="page-badge">المشتريات والمرتجع</span>
+    </div>
+
+    <div class="box box-blue">
+      <h3>أولاً: كيف تنزّل بضاعة جديدة اشتريتها من تاجر (مثل شركة الحافظ)؟</h3>
+      <ol class="steps">
+        <li>
+          <span class="step-num">1</span>
+          من <strong>الرئيسية</strong> اضغط الزر الأزرق <span class="btn-pill btn-blue">🚚 شراء بضاعة</span> (أو من تبويب الفواتير).
+        </li>
+        <li>
+          <span class="step-num">2</span>
+          اختر <strong>اسم التاجر / المورد</strong> (مثلاً: <em>شركة الحافظ للأجهزة الكهربائية</em>). إذا كان تاجراً جديداً اضغط <span class="btn-pill btn-light">+ إضافة جديد</span> وأضفه فوراً.
+        </li>
+        <li>
+          <span class="step-num">3</span>
+          اختر عملة الشراء (<strong>$</strong> أو <strong>ل.س</strong>)، ثم أضف الأصناف والكميات وأسعار الشراء التي اشتريت بها.
+        </li>
+        <li>
+          <span class="step-num">4</span>
+          اكتب <strong>المبلغ الذي دفعته للتاجر الآن</strong> (أو اضغط <span class="btn-pill btn-light">آجل (0)</span> إذا كانت البضاعة كلها على الحساب)، ثم اضغط <span class="btn-pill btn-blue">💾 حفظ الفاتورة</span>.
+        </li>
+      </ol>
+      <p><strong>ماذا يحدث تلقائياً بعد الحفظ؟</strong> تزيد الكميات في المخزن فوراً، وعندما تفتح <span class="btn-pill btn-blue">👥 العملاء والتجار</span> ← <span class="btn-pill btn-sky">🏢 التجار</span> سترى بجانب اسم التاجر 3 أرقام واضحة دائماً: <strong>إجمالي ما اشتريته منه | كم دفعت له | كم المتبقي له</strong>.</p>
+    </div>
+
+    <div class="box box-red">
+      <h3>ثانياً: أخطأتُ في فاتورة أو أرجع الزبون الجهاز — ماذا أفعل؟</h3>
+      <p>تذكّر القاعدة الذهبية للمحل: <strong>لا يوجد زر حذف نهائي للفاتورة</strong> حتى لا يضيع أي حساب أو جهاز من المخزن. بدلاً من الحذف، لديك خياران آمنان بجانب كل فاتورة في تبويب <span class="btn-pill btn-blue">🧾 الفواتير</span>:</p>
+
+      <div class="two-col" style="margin-top:8px;">
+        <div style="background:#FFFFFF; border:1.5px solid #93C5FD; border-radius:10px; padding:10px;">
+          <div style="font-weight:700; color:#0D47A1; margin-bottom:5px;">✏️ الخيار 1: تعديل الفاتورة</div>
+          <p style="font-size:12.5px;">استخدمه إذا أخطأت في السعر أو العدد أو المبلغ المدفوع.</p>
+          <p style="font-size:12.5px; margin:0;">اضغط <span class="btn-pill btn-gray">✏️ تعديل</span> ← صحّح الرقم ← اضغط <strong>حفظ</strong>. سيُصحح المخزون والدين تلقائياً وتظهر إشارة «معدّلة».</p>
+        </div>
+
+        <div style="background:#FFFFFF; border:1.5px solid #FCA5A5; border-radius:10px; padding:10px;">
+          <div style="font-weight:700; color:#C62828; margin-bottom:5px;">↩️ الخيار 2: إلغاء / مرتجع</div>
+          <p style="font-size:12.5px;">استخدمه إذا أرجع الزبون الجهاز أو ألغيت الفاتورة بالكامل.</p>
+          <p style="font-size:12.5px; margin:0;">اضغط <span class="btn-pill btn-red">↩️ إلغاء/مرتجع</span> ← اكتب السبب (مثلاً: <em>مرتجع من الزبون</em>) ← اضغط <strong>تأكيد</strong>.</p>
+        </div>
+      </div>
+
+      <p style="margin-top:10px; margin-bottom:0;"><strong>نتيجة الإلغاء/المرتجع:</strong> يعود الجهاز فوراً إلى المخزن، ويُلغى الدين والأرباح الخاصة بهذه الفاتورة تلقائياً، وتبقى الفاتورة ظاهرة في السجل بعلامة حمراء <strong>«ملغاة / مرتجع»</strong> كدليل وتوثيق أمامك.</p>
+    </div>
+
+    <div class="page-footer">
+      <span>دليل استعمال تطبيق محل كهربائيات - وكيل الحافظ</span>
+      <span>صفحة 4 من 8</span>
+    </div>
+  </section>
+
+  <!-- ==================== الصفحة 5: تسديد الديون ودفع دين الدولار بالليرة ==================== -->
+  <section class="page">
+    <div class="page-header">
+      <h2>💵 تسديد الديون (ودفع دين الدولار بالليرة السورية!)</h2>
+      <span class="page-badge">ميزة مهمة جداً</span>
+    </div>
+
+    <p>عندما يأتي زبون ليدفع لك دفعة من دينه، أو عندما تدفع أنت دفعة لتاجر (مثل مندوب شركة الحافظ)، لا تعمل فاتورة جديدة — بل تسجّل <strong>«سند قبض / دفع»</strong> كالتالي:</p>
+
+    <div class="path-bar">
+      المسار: اضغط <span class="btn-pill btn-blue">👥 العملاء والتجار</span> ← اختر <span class="btn-pill btn-light">👥 الزبائن</span> أو <span class="btn-pill btn-light">🏢 التجار</span> ← اضغط <span class="btn-pill btn-green">💵 قبض دفعة</span> (أو <span class="btn-pill btn-green">💵 دفع دفعة</span>) بجانب الاسم
+    </div>
+
+    <div class="box box-green">
+      <h3>الحالة الأولى: الدفع بنفس عملة الدين (دولار عن دولار، أو ليرة عن ليرة)</h3>
+      <p>1. سيظهر لك تلقائياً في المربع الأصفر كم المتبقي على هذا الشخص بالدولار وبالليرة.</p>
+      <p>2. اكتب <strong>المبلغ</strong> الذي قبضته أو دفعته (مثلاً <strong>200</strong>) وتأكد أن العملتين متطابقتان، ثم اضغط <span class="btn-pill btn-green">✅ حفظ السند وتحديث الرصيد</span>.</p>
+    </div>
+
+    <div class="box box-gold">
+      <h3>⭐ الحالة الثانية (مهمة جداً): عليه دين بالدولار ودفع لك بالليرة السورية!</h3>
+      <p><strong>مثال حقيقي من المحل:</strong> الزبون <strong>أحمد العلي</strong> عليه دين <strong>$330 (دولار)</strong>، وجاء اليوم ودفع لك <strong>1,450,000 ليرة سورية</strong>، وكان سعر الصرف اليوم <strong>14,500</strong>.</p>
+      <p><strong>ماذا تفعل داخل نافذة سند القبض؟</strong></p>
+
+      <ol class="steps">
+        <li>
+          <span class="step-num orange">1</span>
+          في خانة <strong>«عملة الدين المراد تسديده»</strong>: اختر <strong>دين بالدولار ($)</strong>.
+        </li>
+        <li>
+          <span class="step-num orange">2</span>
+          في خانة <strong>«العملة المقبوضة فعلياً»</strong>: اختر <strong>ليرة سورية (ل.س)</strong>.
+        </li>
+        <li>
+          <span class="step-num orange">3</span>
+          في خانة <strong>«المبلغ الفعلي»</strong>: اكتب المبلغ الذي استلمته بيدك بالليرة: <strong>1450000</strong>.
+        </li>
+        <li>
+          <span class="step-num orange">4</span>
+          سيفتح تلقائياً <strong>مربع أزرق للتحويل</strong>! تأكد من <strong>سعر الصرف اليوم (14500)</strong> وانظر للنتيجة التي يحسبها التطبيق أمامك فوراً:
+        </li>
+      </ol>
+
+      <div class="mock-conversion">
+        المبلغ 1,450,000 ل.س ÷ 14,500 = يُخصم $100 من دين الدولار
+      </div>
+
+      <p style="margin-top:8px;">5. اضغط <span class="btn-pill btn-green">✅ حفظ السند وتحديث الرصيد</span>. سيقوم التطبيق بأمرين رائعين معاً:</p>
+      <p style="margin-bottom:0;">• يخصم <strong>$100</strong> من دين أحمد فيصبح المتبقي عليه <strong>$230</strong> فقط.<br/>• ويسجل في صندوقك اليومي أنك قبضت <strong>1,450,000 ل.س</strong> فعلياً (بدون أي خلط مع صندوق الدولار)!</p>
+    </div>
+
+    <div class="box box-blue" style="margin-bottom:0;">
+      <h3>📋 كشف حساب كامل لأي زبون أو تاجر</h3>
+      <p style="margin:0;">اضغط زر <span class="btn-pill btn-light">📋 كشف حساب</span> بجانب أي اسم لترى كل فواتيره ودفعاته وأرقام الكفالة بتواريخها في صفحة واحدة، كما يمكنك الضغط على <strong>رقم هاتفه</strong> للاتصال به مباشرة!</p>
+    </div>
+
+    <div class="page-footer">
+      <span>دليل استعمال تطبيق محل كهربائيات - وكيل الحافظ</span>
+      <span>صفحة 5 من 8</span>
+    </div>
+  </section>
+
+  <!-- ==================== الصفحة 6: الأرباح والمصاريف وحركة المخزون ==================== -->
+  <section class="page">
+    <div class="page-header">
+      <h2>📊 معرفة أرباحك + المصاريف اليومية + جرد المخزن</h2>
+      <span class="page-badge">الجدول الاقتصادي</span>
+    </div>
+
+    <div class="box box-blue">
+      <h3>1. كيف تعرف أرباحك في أي يوم أو شهر أو فترة تختارها؟</h3>
+      <p>افتح تبويب <span class="btn-pill btn-blue">📊 الرئيسية</span>. في الأعلى ستجد أزرار الفترة الزمنية:</p>
+      <div class="path-bar" style="text-align:center;">
+        <span class="btn-pill btn-blue">يومي</span>
+        <span class="btn-pill btn-light">أسبوعي</span>
+        <span class="btn-pill btn-light">شهري</span>
+        <span class="btn-pill btn-light">سنوي</span>
+        <span class="btn-pill btn-light">فترة مخصصة</span>
+      </div>
+      <p>• اضغط <strong>«يومي»</strong> لتعرف شغل اليوم فقط، أو <strong>«شهري»</strong> لتعرف أرباح هذا الشهر، أو <strong>«فترة مخصصة»</strong> لتختار من تاريخ إلى تاريخ.</p>
+      <p>• ستتحدث البطاقة الزرقاء الكبيرة فوراً لتعطيك <strong>صافي الربح</strong> (بالدولار لوحده وبالليرة لوحدها)، وتحتها 6 بطاقات واضحة: <strong>إجمالي المبيعات، إجمالي المشتريات، المصاريف، المقبوض الفعلي بالصندوق، الديون التي لنا، والديون التي علينا</strong>.</p>
+    </div>
+
+    <div class="box box-red">
+      <h3>2. كيف تسجّل المصاريف اليومية (كهرباء، أمبيرات، نقل، ضيافة)؟</h3>
+      <p>1. من الرئيسية اضغط الزر الأحمر الكبير <span class="btn-pill btn-red">💸 تسجيل مصروف</span>.</p>
+      <p>2. اكتب البيان (مثلاً: <em>فاتورة أمبيرات</em> أو <em>أجرة سيارة نقل</em>)، ثم اكتب المبلغ واختر العملة (<strong>ل.س</strong> أو <strong>$</strong>) واضغط <strong>حفظ المصروف</strong>.</p>
+      <p style="margin:0;">3. سيخصم التطبيق هذا المصروف تلقائياً من الربح الإجمالي ليعطيك <strong>صافي الربح الحقيقي</strong> الصافي في جيبك!</p>
+    </div>
+
+    <div class="box box-green">
+      <h3>3. كيف تتابع المخزن وحركة أي صنف بالتاريخ؟</h3>
+      <p>افتح تبويب <span class="btn-pill btn-blue">📦 المخزن</span>:</p>
+      <p>• أي جهاز وصل عدده لحد النقص (مثلاً 2 أو أقل) يظهر عليه إطار أحمر وعلامة <span class="btn-pill btn-red">⚠️ نقص</span> لتطلبه من التاجر قبل أن ينفد.</p>
+      <p>• اضغط على زر <span class="btn-pill btn-light">📋 حركة الصنف بالتاريخ</span> على أي جهاز، فتظهر لك المعادلة المحاسبية الواضحة بالأرقام:</p>
+
+      <div class="mock-equation">
+        <div class="eq-card"><small>الرصيد السابق</small><strong>2</strong></div>
+        <div class="eq-card in"><small>+ الداخل</small><strong>+4</strong></div>
+        <div class="eq-card out"><small>- الخارج</small><strong>-3</strong></div>
+        <div class="eq-card end"><small>= المتبقي الحالي</small><strong>3</strong></div>
+      </div>
+
+      <p style="margin:0;">وتحتها جدول كامل بكل فاتورة دخلت أو خرجت منها هذه المادة بالتاريخ والوقت واسم الزبون أو التاجر!</p>
+    </div>
+
+    <div class="page-footer">
+      <span>دليل استعمال تطبيق محل كهربائيات - وكيل الحافظ</span>
+      <span>صفحة 6 من 8</span>
+    </div>
+  </section>
+
+  <!-- ==================== الصفحة 7: نظام الحماية الثلاثي والنسخ الاحتياطي والتذكيرات ==================== -->
+  <section class="page">
+    <div class="page-header">
+      <h2>🛡️ حماية حساباتك من الضياع (الدفتر الورقي + النسخ الاحتياطي)</h2>
+      <span class="page-badge">الأهم على الإطلاق</span>
+    </div>
+
+    <div class="box box-orange">
+      <h3>⚠️ تنبيه أبوي مهم جداً لصاحب المحل!</h3>
+      <p style="margin:0;">بما أن التطبيق يعمل بدون إنترنت وبدون خادم خارجي، فإن بياناتك موجودة <strong>داخل هاتفك فقط</strong>. لذلك لو ضاع الهاتف أو تعطل أو قمت بفرمتته بدون نسخة احتياطية قد تضيع حساباتك — لكن إذا التزمت بـ <strong>الحماية الثلاثية</strong> التالية فلن يضيع عليك قرش واحد بإذن الله!</p>
+    </div>
+
+    <div class="box box-gold">
+      <h3>📓 الحماية 1: الدفتر الورقي في دقيقة واحدة (5 أرقام فقط!)</h3>
+      <p>في أعلى التطبيق دائماً يوجد زر <span class="btn-pill btn-blue">📓 الدفتر</span>. اضغط عليه في نهاية اليوم أو الأسبوع، فستظهر لك ورقة مختصرة جداً فيها <strong>أهم 5 أرقام فقط</strong> لتنقلها بخط يدك إلى دفترك الورقي:</p>
+      <div class="notebook-box">
+        <div class="notebook-row"><span>1. المبيعات</span><span>دولار ($)  |  ليرة (ل.س)</span></div>
+        <div class="notebook-row"><span>2. المشتريات</span><span>دولار ($)  |  ليرة (ل.س)</span></div>
+        <div class="notebook-row"><span>3. المصاريف</span><span>دولار ($)  |  ليرة (ل.س)</span></div>
+        <div class="notebook-row"><span>4. الديون (لنا عند الزبائن / علينا للتجار)</span><span>دولار ($)  |  ليرة (ل.س)</span></div>
+        <div class="notebook-row"><span>5. صافي الربح</span><span>دولار ($)  |  ليرة (ل.س)</span></div>
+      </div>
+    </div>
+
+    <div class="box box-blue">
+      <h3>📤 الحماية 2: النسخة الاحتياطية الأسبوعية (كل خميس — تستغرق 15 ثانية!)</h3>
+      <p>كل <strong>يوم خميس بعد الساعة 9:00 مساءً</strong> (أو إذا مر 7 أيام بدون نسخ)، سيظهر لك تنبيه أزرق في أعلى التطبيق. اضغط عليه فتفتح لك نافذة سهلة من <strong>3 خطوات</strong>:</p>
+      <p><strong>الخطوة (1):</strong> تنقل ملخص الأسبوع للدفتر الورقي.<br/>
+      <strong>الخطوة (2):</strong> تضغط <span class="btn-pill btn-blue">📤 تصدير ومشاركة النسخة الآن</span> وتختار <strong>واتساب</strong> (أرسلها لرقمك أو لابنك أو لمجموعة خاصة بك) أو <strong>تلغرام (الرسائل المحفوظة)</strong>.<br/>
+      <strong>الخطوة (3):</strong> تضغط <span class="btn-pill btn-green">✅ تم الجرد والنسخ الاحتياطي</span> ليصفر العداد للأسبوع القادم!</p>
+    </div>
+
+    <div class="two-col">
+      <div class="box box-green" style="margin-bottom:0;">
+        <h3>📥 لو اشتريت هاتفاً جديداً — كيف أستعيد بياناتي؟</h3>
+        <p style="font-size:12.3px;">1. ثبّت التطبيق على الهاتف الجديد.<br/>
+        2. افتح <span class="btn-pill btn-blue">👥 العملاء والتجار</span> ← <span class="btn-pill btn-sky">🛡️ النسخ والإعدادات</span>.<br/>
+        3. اضغط <span class="btn-pill btn-gray">📥 استعادة نسخة احتياطية</span> واختر آخر ملف أرسلته على واتساب/تلغرام.<br/>
+        4. اضغط <strong>نعم، استعادة البيانات</strong> — تعود كل فواتيرك خلال ثانية!</p>
+      </div>
+
+      <div class="box" style="margin-bottom:0; border-right:5px solid #5E35B1;">
+        <h3 style="color:#5E35B1;">🔔 التذكيرات التلقائية بالتطبيق</h3>
+        <p style="font-size:12.3px;">• <strong>يومياً (بعد 9:00 مساءً):</strong> يذكّرك بمراجعة جدول اليوم.<br/>
+        • <strong>أسبوعياً (الخميس 9:00 مساءً أو كل 7 أيام):</strong> يذكّرك بالدفتر والنسخة الاحتياطية.<br/>
+        • <strong>شهرياً (نهاية/بداية الشهر):</strong> يذكّرك بجرد أرباح الشهر كاملًا.</p>
+      </div>
+    </div>
+
+    <div class="page-footer">
+      <span>دليل استعمال تطبيق محل كهربائيات - وكيل الحافظ</span>
+      <span>صفحة 7 من 8</span>
+    </div>
+  </section>
+
+  <!-- ==================== الصفحة 8: ورقة الجيب السريعة + أسئلة شائعة ==================== -->
+  <section class="page">
+    <div class="page-header">
+      <h2>📌 ورقة الملخص السريع (للطباعة والوضع بجانب الدفتر)</h2>
+      <span class="page-badge">مرجع سريع</span>
+    </div>
+
+    <p>يمكنك طباعة هذه الصفحة وحدها ووضعها على مكتب المحل لتتذكر مكان أي زر بنظرة واحدة:</p>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width:42%;">ماذا تريد أن تفعل الآن؟</th>
+          <th style="width:58%;">أين تضغط في التطبيق؟</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>أريد بيع جهاز لزبون</strong></td>
+          <td>الرئيسية ← الزر الأخضر <span class="btn-pill btn-green">🛒 بيع جديد</span> ← احفظ ← شارك على واتساب</td>
+        </tr>
+        <tr>
+          <td><strong>وصلتني بضاعة من تاجر (شركة الحافظ)</strong></td>
+          <td>الرئيسية ← الزر الأزرق <span class="btn-pill btn-blue">🚚 شراء بضاعة</span> ← اختر التاجر ← احفظ</td>
+        </tr>
+        <tr>
+          <td><strong>دفعت مصروف (كهرباء / نقل / ضيافة)</strong></td>
+          <td>الرئيسية ← الزر الأحمر <span class="btn-pill btn-red">💸 تسجيل مصروف</span></td>
+        </tr>
+        <tr>
+          <td><strong>زبون دفع دفعة من دينه (أو دفعت لتاجر)</strong></td>
+          <td><span class="btn-pill btn-blue">👥 العملاء والتجار</span> ← الزبائن/التجار ← <span class="btn-pill btn-green">💵 قبض / دفع دفعة</span></td>
+        </tr>
+        <tr>
+          <td><strong>أريد تعديل فاتورة أو عمل مرتجع</strong></td>
+          <td><span class="btn-pill btn-blue">🧾 الفواتير</span> ← ابحث عن الفاتورة ← <span class="btn-pill btn-gray">✏️ تعديل</span> أو <span class="btn-pill btn-red">↩️ إلغاء/مرتجع</span></td>
+        </tr>
+        <tr>
+          <td><strong>أريد فحص كفالة جهاز بالرقم التسلسلي</strong></td>
+          <td><span class="btn-pill btn-blue">🧾 الفواتير</span> ← اكتب الرقم التسلسلي في مربع البحث بالأعلى</td>
+        </tr>
+        <tr>
+          <td><strong>أريد معرفة كم قطعة بقي من جهاز وحركته</strong></td>
+          <td><span class="btn-pill btn-blue">📦 المخزن</span> ← اضغط <span class="btn-pill btn-light">📋 حركة الصنف بالتاريخ</span></td>
+        </tr>
+        <tr>
+          <td><strong>أريد نقل الحساب على الدفتر الورقي</strong></td>
+          <td>من أعلى الشاشة بأي وقت اضغط <span class="btn-pill btn-blue">📓 الدفتر</span> (5 أرقام فقط)</td>
+        </tr>
+        <tr>
+          <td><strong>أريد حفظ نسخة احتياطية على واتساب</strong></td>
+          <td><span class="btn-pill btn-blue">👥 العملاء والتجار</span> ← <span class="btn-pill btn-sky">🛡️ النسخ والإعدادات</span> ← <span class="btn-pill btn-blue">📤 حفظ ومشاركة نسخة</span></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h3 style="color:#0D47A1; margin:12px 0 8px; font-size:15.5px;">❓ أسئلة سريعة تهمك:</h3>
+
+    <div class="faq-item">
+      <div class="faq-q">س1: هل يحتاج التطبيق إنترنت للعمل؟</div>
+      <p class="faq-a">لا أبداً! يعمل 100% بدون إنترنت. تحتاج الإنترنت فقط في اللحظة التي تريد فيها إرسال فاتورة أو نسخة احتياطية عبر واتساب أو تلغرام.</p>
+    </div>
+
+    <div class="faq-item">
+      <div class="faq-q">س2: إذا ضغطت زر الرجوع في الهاتف بالخطأ، هل تضيع فاتورتي أو يخرج التطبيق فجأة؟</div>
+      <p class="faq-a">لا! إذا كانت هناك نافذة مفتوحة يغلقها فقط، وللخروج من التطبيق يطلب منك الضغط على زر الرجوع مرتين حتى لا تخرج بالخطأ.</p>
+    </div>
+
+    <div class="faq-item">
+      <div class="faq-q">س3: أريد أن أتدرّب على التطبيق أولاً بدون أن أُفسد حساباتي — كيف؟</div>
+      <p class="faq-a">من <strong>العملاء والتجار ← 🛡️ النسخ والإعدادات</strong> اضغط <span class="btn-pill btn-light">✨ تحميل بيانات تجريبية</span> وتدرّب عليها كما تشاء، وعندما تنتهي اضغط <span class="btn-pill btn-red">🗑️ تصفير كافة البيانات</span> لتبدأ محلك على نظافة!</p>
+    </div>
+
+    <div class="page-footer">
+      <span>مع أطيب التمنيات بالتوفيق والرزق الوفير • محل كهربائيات - وكيل الحافظ</span>
+      <span>صفحة 8 من 8</span>
+    </div>
+  </section>
+
+</body>
+</html>
