@@ -5,7 +5,6 @@ import android.app.AlertDialog;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -25,31 +24,38 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.URLDecoder;
+import java.net.URLEncoder;
 import java.util.HashMap;
 import java.util.Map;
 
 /**
- * النشاط الرئيسي لتطبيق محل كهربائيات - وكيل الحافظ (v2.0.0 - Multi-Branch Cloud + Offline)
- * يفتح التطبيق عبر Chrome Custom Tab بترويسة زرقاء ملكية ليعمل تسجيل دخول Google والمزامنة
- * السحابية بين الفرعين ووضع الأوفلاين ومشاركة واتساب بسلاسة تامة (بدون قيود WebView OAuth)،
- * مع بديل احتياطي مدمج يعمل عبر WebView محلي في حال عدم توفر متصفح Chrome.
+ * تطبيق الأندرويد المستقل بالكامل (v3.0.0) — محل كهربائيات وكيل الحافظ
+ * يعمل 100% داخل نافذة التطبيق المستقلة بملء الشاشة بدون متصفح خارجي،
+ * ويدعم تسجيل الدخول الآمن بحساب Google عبر نافذة اختيار حساب مؤقتة (Custom Tab)
+ * تعيد المستخدم تلقائياً إلى داخل التطبيق المستقل مع توثيق Firebase Auth والمزامنة السحابية.
  */
 public class MainActivity extends Activity {
 
-    private static final String LIVE_PWA_URL = "https://ghaithmok9-star.github.io/alhafez-shop-pwa/";
     private static final String VIRTUAL_HOST = "alhafez.local";
     private static final String START_URL = "https://" + VIRTUAL_HOST + "/index.html";
+    private static final String OAUTH_CLIENT_ID = "1086292745743-atoecvbv3brrf9ersqldfv9h1udb0q2e.apps.googleusercontent.com";
+    private static final String OAUTH_REDIRECT_URI = "https://alhafez-shop-1086292745743.europe-west2.run.app";
     private static final int REQ_FILE_CHOOSER = 1001;
 
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private long lastBackPressed = 0L;
-    private boolean launchedCustomTab = false;
+    private boolean pageLoaded = false;
+    private String pendingIdToken = null;
+    private String pendingAuthError = null;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -59,49 +65,87 @@ public class MainActivity extends Activity {
             getWindow().setStatusBarColor(Color.parseColor("#0D47A1"));
         }
 
-        // فتح التطبيق مباشرة في متصفح Chrome الكامل (أو المتصفح الافتراضي) ليعمل تسجيل دخول Google والمزامنة والأوفلاين 100%
-        if (tryLaunchBrowser()) {
-            finish();
-            return;
-        }
+        // يعمل التطبيق دائماً 100% داخل نافذته المستقلة بملء الشاشة (بدون أي متصفح خارجي)
+        setupStandaloneWebView();
 
-        // بديل احتياطي كامل أوفلاين عبر WebView محلي فقط في حال عدم وجود أي متصفح على الهاتف
-        setupOfflineWebView();
+        // معالجة حالة العودة من تسجيل دخول Google إن تم فتح التطبيق عبر رابط العودة
+        handleAuthIntent(getIntent());
     }
 
-    private boolean tryLaunchBrowser() {
-        Uri uri = Uri.parse(LIVE_PWA_URL);
-        String[] preferred = new String[]{
-                "com.android.chrome",
-                "com.chrome.beta",
-                "com.sec.android.app.sbrowser"
-        };
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        handleAuthIntent(intent);
+    }
 
-        // 1. محاولة فتح Chrome مباشرة
-        for (String pkg : preferred) {
-            try {
-                Intent intent = new Intent(Intent.ACTION_VIEW, uri);
-                intent.setPackage(pkg);
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(intent);
-                return true;
-            } catch (Exception ignored) {
+    private void handleAuthIntent(Intent intent) {
+        if (intent == null) return;
+        Uri data = intent.getData();
+
+        String idToken = intent.getStringExtra("id_token");
+        String authError = intent.getStringExtra("auth_error");
+
+        if (data != null && "alhafezshop".equalsIgnoreCase(data.getScheme())) {
+            String fragment = data.getFragment();
+            if (fragment != null && !fragment.isEmpty()) {
+                for (String pair : fragment.split("&")) {
+                    int eq = pair.indexOf('=');
+                    if (eq > 0) {
+                        String k = pair.substring(0, eq);
+                        String v = pair.substring(eq + 1);
+                        try {
+                            v = URLDecoder.decode(v, "UTF-8");
+                        } catch (Exception ignored) {
+                        }
+                        if ("id_token".equals(k)) idToken = v;
+                        else if ("error".equals(k)) authError = v;
+                    }
+                }
+            }
+            if (idToken == null || idToken.isEmpty()) {
+                String qToken = data.getQueryParameter("id_token");
+                if (qToken != null && !qToken.isEmpty()) idToken = qToken;
+            }
+            if (authError == null || authError.isEmpty()) {
+                String qErr = data.getQueryParameter("error");
+                if (qErr != null && !qErr.isEmpty()) authError = qErr;
             }
         }
 
-        // 2. فتح المتصفح الافتراضي للنظام (يدعم تسجيل دخول Google والعمل أوفلاين)
-        try {
-            Intent fallback = new Intent(Intent.ACTION_VIEW, uri);
-            fallback.addCategory(Intent.CATEGORY_BROWSABLE);
-            fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(fallback);
-            return true;
-        } catch (Exception ignored) {
-            return false;
+        if (idToken != null && !idToken.isEmpty()) {
+            pendingIdToken = idToken;
+            pendingAuthError = null;
+            deliverPendingAuthToWebView();
+        } else if (authError != null && !authError.isEmpty()) {
+            pendingAuthError = authError;
+            deliverPendingAuthToWebView();
         }
     }
 
-    private void setupOfflineWebView() {
+    private void deliverPendingAuthToWebView() {
+        if (webView == null || !pageLoaded) return;
+
+        if (pendingIdToken != null) {
+            final String token = pendingIdToken;
+            pendingIdToken = null;
+            final String jsArg = JSONObject.quote(token);
+            runOnUiThread(() -> webView.evaluateJavascript(
+                    "(function(){ window.__pendingNativeIdToken = " + jsArg + "; if (typeof window.__completeNativeGoogleSignIn === 'function') { window.__completeNativeGoogleSignIn(" + jsArg + "); } })()",
+                    null
+            ));
+        } else if (pendingAuthError != null) {
+            final String err = pendingAuthError;
+            pendingAuthError = null;
+            final String jsArg = JSONObject.quote(err);
+            runOnUiThread(() -> webView.evaluateJavascript(
+                    "(function(){ if (typeof window.__nativeGoogleSignInError === 'function') { window.__nativeGoogleSignInError(" + jsArg + "); } })()",
+                    null
+            ));
+        }
+    }
+
+    private void setupStandaloneWebView() {
         webView = new WebView(this);
         webView.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         setContentView(webView);
@@ -122,6 +166,13 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(new AndroidBridge(), "AndroidBridge");
 
         webView.setWebViewClient(new WebViewClient() {
+            @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                pageLoaded = true;
+                deliverPendingAuthToWebView();
+            }
+
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
@@ -287,6 +338,54 @@ public class MainActivity extends Activity {
     }
 
     public class AndroidBridge {
+
+        @JavascriptInterface
+        public void startGoogleSignIn(String nonce) {
+            runOnUiThread(() -> {
+                try {
+                    String safeNonce = (nonce == null || nonce.trim().isEmpty())
+                            ? String.valueOf(System.currentTimeMillis())
+                            : nonce.trim();
+
+                    String authUrl = "https://accounts.google.com/o/oauth2/v2/auth"
+                            + "?client_id=" + URLEncoder.encode(OAUTH_CLIENT_ID, "UTF-8")
+                            + "&redirect_uri=" + URLEncoder.encode(OAUTH_REDIRECT_URI, "UTF-8")
+                            + "&response_type=id_token"
+                            + "&scope=" + URLEncoder.encode("openid email profile", "UTF-8")
+                            + "&prompt=select_account"
+                            + "&nonce=" + URLEncoder.encode(safeNonce, "UTF-8")
+                            + "&state=alhafez_apk_auth";
+
+                    Uri uri = Uri.parse(authUrl);
+                    String[] preferred = new String[]{"com.android.chrome", "com.chrome.beta", "com.sec.android.app.sbrowser"};
+                    boolean launched = false;
+
+                    for (String pkg : preferred) {
+                        try {
+                            Intent ct = new Intent(Intent.ACTION_VIEW, uri);
+                            ct.setPackage(pkg);
+                            Bundle extras = new Bundle();
+                            extras.putBinder("android.support.customtabs.extra.SESSION", null);
+                            ct.putExtras(extras);
+                            ct.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", Color.parseColor("#0D47A1"));
+                            ct.putExtra("android.support.customtabs.extra.TITLE_VISIBILITY", 1);
+                            startActivity(ct);
+                            launched = true;
+                            break;
+                        } catch (Exception ignored) {
+                        }
+                    }
+
+                    if (!launched) {
+                        Intent fallback = new Intent(Intent.ACTION_VIEW, uri);
+                        fallback.addCategory(Intent.CATEGORY_BROWSABLE);
+                        startActivity(fallback);
+                    }
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "تعذر فتح شاشة تسجيل دخول Google: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                }
+            });
+        }
 
         @JavascriptInterface
         public void shareText(String title, String text) {

@@ -1,14 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.alhafez.shop"
-    android:versionCode="5"
-    android:versionName="2.0.2">
+    android:versionCode="6"
+    android:versionName="3.0.0">
 
     <uses-sdk
         android:minSdkVersion="24"
         android:targetSdkVersion="34" />
 
-    <!-- السماح بالوصول إلى متصفح Chrome أو المتصفح الافتراضي على أندرويد 11+ (مطلوب لفتح تسجيل دخول Google بنجاح) -->
+    <!-- السماح بفتح شاشة تسجيل دخول Google المؤقتة (Custom Tab) فقط والعودة مباشرة للتطبيق المستقل -->
     <queries>
         <package android:name="com.android.chrome" />
         <package android:name="com.chrome.beta" />
@@ -35,10 +35,20 @@
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|keyboardHidden|locale|layoutDirection"
             android:exported="true"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- رابط العودة الفوري من شاشة اختيار حساب Google إلى داخل التطبيق المستقل -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:host="auth-callback"
+                    android:scheme="alhafezshop" />
             </intent-filter>
         </activity>
 

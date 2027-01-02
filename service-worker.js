@@ -4,7 +4,7 @@
  * متوافق مع GitHub Pages و Cloud Run (يستخدم مسارات نسبية بالكامل)
  */
 
-const CACHE_NAME = 'alhafez-shop-pwa-v4';
+const CACHE_NAME = 'alhafez-shop-pwa-v5';
 
 const APP_SHELL = [
   './',

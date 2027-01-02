@@ -234,6 +234,10 @@ export async function initCloudSync(onChange) {
       await resolveUserShopAndSubscribe(user);
     });
 
+    if (window.__pendingNativeIdToken) {
+      finishNativeSignInWithIdToken(window.__pendingNativeIdToken);
+    }
+
     notifyChange();
   } catch (err) {
     cloudState.sdkLoaded = false;
@@ -347,15 +351,73 @@ async function resolveUserShopAndSubscribe(user) {
   }
 }
 
+let nativeSignInResolve = null;
+let nativeSignInReject = null;
+
+async function finishNativeSignInWithIdToken(idToken) {
+  if (!idToken || !cloudState.sdkLoaded || !cloudState.auth || !cloudState.authMod) {
+    window.__pendingNativeIdToken = idToken;
+    return;
+  }
+  try {
+    const { GoogleAuthProvider, signInWithCredential } = cloudState.authMod;
+    const credential = GoogleAuthProvider.credential(idToken);
+    const cred = await signInWithCredential(cloudState.auth, credential);
+    window.__pendingNativeIdToken = null;
+    if (nativeSignInResolve) {
+      nativeSignInResolve(cred.user);
+      nativeSignInResolve = null;
+      nativeSignInReject = null;
+    }
+  } catch (err) {
+    console.error('Native Google Sign-In credential error:', err);
+    if (nativeSignInReject) {
+      nativeSignInReject(err);
+      nativeSignInResolve = null;
+      nativeSignInReject = null;
+    }
+  }
+}
+
+window.__completeNativeGoogleSignIn = (idToken) => {
+  finishNativeSignInWithIdToken(idToken);
+};
+
+window.__nativeGoogleSignInError = (msg) => {
+  if (nativeSignInReject) {
+    nativeSignInReject(new Error(msg || 'تم إلغاء تسجيل الدخول بحساب Google'));
+    nativeSignInResolve = null;
+    nativeSignInReject = null;
+  }
+};
+
 /**
- * تسجيل الدخول بحساب Google عبر signInWithPopup حصراً
+ * تسجيل الدخول بحساب Google:
+ * - داخل تطبيق الـ APK المستقل: يفتح نافذة Google الرسمية الآمنة ويعود تلقائياً بـ idToken إلى signInWithCredential
+ * - على المتصفح (الويب): يستخدم signInWithPopup حصراً
  */
 export async function signInWithGoogle() {
   if (!cloudState.sdkLoaded || !cloudState.auth) {
     throw new Error('تعذر الاتصال بخدمة المزامنة السحابية — تأكد من وجود إنترنت عند أول تسجيل دخول');
   }
 
-  // تحويل 127.0.0.1 إلى localhost تلقائياً قبل تسجيل الدخول
+  // داخل تطبيق الأندرويد المستقل (APK WebView)
+  if (window.AndroidBridge && typeof window.AndroidBridge.startGoogleSignIn === 'function') {
+    const nonce = `${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+    return new Promise((resolve, reject) => {
+      nativeSignInResolve = resolve;
+      nativeSignInReject = reject;
+      try {
+        window.AndroidBridge.startGoogleSignIn(nonce);
+      } catch (err) {
+        nativeSignInResolve = null;
+        nativeSignInReject = null;
+        reject(err);
+      }
+    });
+  }
+
+  // تحويل 127.0.0.1 إلى localhost تلقائياً قبل تسجيل الدخول على المتصفح
   const url = new URL(window.location.href);
   if (url.hostname === '127.0.0.1') {
     url.hostname = 'localhost';
