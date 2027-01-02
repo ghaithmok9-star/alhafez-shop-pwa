@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   formatMoney,
+  filterDataByBranch,
   computePartyBalances,
   computeEconomicReport,
   computeProductMovement,
@@ -213,4 +214,49 @@ test('5. كشف حساب الزبون وتنسيق مشاركة واتساب و�
   assert.match(ledgerText, /ملخص الدفتر الورقي/);
   assert.match(ledgerText, /\$140/);
   assert.match(ledgerText, /200,000 ل\.س/);
+});
+
+test('6. عزل بيانات الفرع الأول عن الفرع الثاني وحساب الإجمالي للمدير', () => {
+  const multi = {
+    settings: { low_stock_threshold: 2 },
+    products: [
+      { id: 'p1', branchId: 'branch_1', name: 'براد 1', currency: 'USD', default_buy_price: 500, default_sell_price: 600, current_stock: 3 },
+      { id: 'p2', branchId: 'branch_2', name: 'غسالة 2', currency: 'USD', default_buy_price: 300, default_sell_price: 400, current_stock: 1 }
+    ],
+    parties: [
+      { id: 'c1', branchId: 'branch_1', name: 'زبون فرع 1', type: 'customer' },
+      { id: 'c2', branchId: 'branch_2', name: 'زبون فرع 2', type: 'customer' }
+    ],
+    invoices: [
+      { id: 'i1', branchId: 'branch_1', invoice_number: 1001, type: 'sale', party_id: 'c1', invoice_date: '2026-12-15T10:00:00Z', currency: 'USD', exchange_rate: 14500, total_amount: 600, paid_amount: 400, remaining_amount: 200, status: 'active' },
+      { id: 'i2', branchId: 'branch_2', invoice_number: 2001, type: 'sale', party_id: 'c2', invoice_date: '2026-12-15T12:00:00Z', currency: 'USD', exchange_rate: 14500, total_amount: 400, paid_amount: 400, remaining_amount: 0, status: 'active' }
+    ],
+    invoice_items: [
+      { id: 'it1', invoice_id: 'i1', product_id: 'p1', quantity: 1, unit_price: 600, buy_price_at_moment: 500 },
+      { id: 'it2', invoice_id: 'i2', product_id: 'p2', quantity: 1, unit_price: 400, buy_price_at_moment: 300 }
+    ],
+    payments: [],
+    expenses: [
+      { id: 'e1', branchId: 'branch_1', title: 'مصروف فرع 1', amount: 25, currency: 'USD', expense_date: '2026-12-15T11:00:00Z' }
+    ]
+  };
+
+  const start = new Date('2026-12-01T00:00:00Z');
+  const end = new Date('2026-12-31T23:59:59Z');
+
+  const r1 = computeEconomicReport(filterDataByBranch(multi, 'branch_1'), start, end);
+  const r2 = computeEconomicReport(filterDataByBranch(multi, 'branch_2'), start, end);
+  const rAll = computeEconomicReport(filterDataByBranch(multi, 'all'), start, end);
+
+  assert.equal(r1.sales.USD, 600);
+  assert.equal(r1.netProfit.USD, 75); // 100 - 25
+  assert.equal(r1.totalReceivables.USD, 200);
+
+  assert.equal(r2.sales.USD, 400);
+  assert.equal(r2.netProfit.USD, 100);
+  assert.equal(r2.totalReceivables.USD, 0);
+
+  assert.equal(rAll.sales.USD, 1000);
+  assert.equal(rAll.netProfit.USD, 175);
+  assert.equal(rAll.totalReceivables.USD, 200);
 });

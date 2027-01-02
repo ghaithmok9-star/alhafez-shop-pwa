@@ -1668,3 +1668,139 @@ button, input, select, textarea {
   .custom-date-box { grid-template-columns: 1fr 1fr; }
   .custom-date-box .btn { grid-column: span 2; }
 }
+
+/* ==================== Multi-Branch Switcher & Cloud Sync ==================== */
+.branch-switcher-bar {
+  background: #E8F1FC;
+  border-bottom: 1.5px solid #BFDBFE;
+  padding: 8px 12px;
+}
+
+.branch-switcher-inner {
+  max-width: 760px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.branch-pills {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  width: 100%;
+}
+
+.branch-pill {
+  border: 1.5px solid #93C5FD;
+  background: #FFFFFF;
+  color: var(--primary);
+  border-radius: 10px;
+  padding: 7px 6px;
+  font-weight: 800;
+  font-size: 0.82rem;
+  cursor: pointer;
+  text-align: center;
+  transition: all 0.15s ease;
+}
+
+.branch-pill.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #FFFFFF;
+  box-shadow: 0 2px 8px rgba(13, 71, 161, 0.25);
+}
+
+.staff-branch-banner {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: var(--primary);
+}
+
+.branch-compare-card {
+  border-top: 4px solid var(--accent);
+}
+
+.branch-compare-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+
+.branch-mini-card {
+  background: var(--bg);
+  border: 1.5px solid #BFDBFE;
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease;
+}
+
+.branch-mini-card:active {
+  transform: scale(0.98);
+}
+
+.branch-mini-card h4 {
+  margin: 0 0 6px;
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--primary);
+}
+
+.branch-mini-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.78rem;
+  margin-bottom: 3px;
+}
+
+.branch-mini-row strong {
+  color: var(--text);
+}
+
+.badge-branch {
+  background: #E0E7FF;
+  color: #1E3A8A;
+}
+
+.cloud-sync-card {
+  border-top: 4px solid var(--green);
+  background: linear-gradient(180deg, #F0FDF4 0%, #FFFFFF 38%);
+}
+
+.cloud-status-box {
+  background: #FFFFFF;
+  border: 1.5px solid #BBF7D0;
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  font-size: 0.88rem;
+}
+
+.cloud-role-pill {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 99px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  background: var(--green-bg);
+  color: var(--green);
+  margin-bottom: 4px;
+}
+
+.google-signin-btn {
+  background: #FFFFFF;
+  color: #1E293B;
+  border: 2px solid var(--primary);
+  min-height: 50px;
+  font-size: 0.96rem;
+  font-weight: 800;
+  box-shadow: var(--shadow-sm);
+}
+

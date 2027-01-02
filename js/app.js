@@ -1,7 +1,7 @@
 /**
  * js/app.js
  * المتحكم الرئيسي للتطبيق - محل كهربائيات (وكيل الحافظ)
- * يدير التبويبات الأربعة، الفواتير، المخزن، العملاء والتجار، التذكيرات، والنسخ الاحتياطي
+ * يدعم العمل المحلي (IndexedDB) + ربط الفرعين والمزامنة السحابية الفورية (Firebase Firestore Offline-First)
  */
 
 import {
@@ -27,6 +27,7 @@ import {
   getLocalDateKey,
   getLocalMonthKey,
   getDateRange,
+  filterDataByBranch,
   computePartyBalances,
   computeEconomicReport,
   computeProductMovement,
@@ -42,8 +43,31 @@ import {
   formatPaperLedgerText
 } from './backup.js';
 
+import {
+  initCloudSync,
+  getCloudStatus,
+  getCloudDataset,
+  signInWithGoogle,
+  signOutCloud,
+  createOwnerShop,
+  updateShopSettingsCloud,
+  cloudSaveProduct,
+  cloudSaveParty,
+  cloudCreateInvoice,
+  cloudUpdateInvoice,
+  cloudCancelInvoice,
+  cloudAddPayment,
+  cloudSaveExpense,
+  cloudDeleteExpense,
+  uploadLocalDataToCloud
+} from './cloud.js';
+
 const state = {
-  data: null,
+  rawData: null,        // كامل البيانات (محلي أو سحابي لكل الفروع المتاحة)
+  data: null,           // البيانات المصفاة حسب الفرع المختار حالياً
+  localSnapshot: null,  // لقطة محلية لمعرفة إن كان هناك بيانات محلية لرفعها للسحابة
+  cloud: getCloudStatus(),
+  branchFilter: 'all',  // 'all' | 'branch_1' | 'branch_2'
   activeTab: 'home',
   homePeriod: 'daily',
   customStart: '',
@@ -60,7 +84,8 @@ const state = {
   inlinePartyCallback: null,
   deferredInstallPrompt: null,
   notifiedInSession: new Set(),
-  activeReminders: []
+  activeReminders: [],
+  authFallbackLink: false
 };
 
 const INVOICE_TYPE_LABEL = {
@@ -90,7 +115,7 @@ function toDatetimeLocalValue(isoStr = null) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-function showToast(message, type = 'info', duration = 3200) {
+function showToast(message, type = 'info', duration = 3400) {
   const container = $('toast-container');
   const el = document.createElement('div');
   el.className = `toast ${type}`;
@@ -120,10 +145,64 @@ function closeModal(id) {
   }
 }
 
+function isCloudMode() {
+  return Boolean(state.cloud && state.cloud.isActive);
+}
+
+function getBranchLabel(branchId) {
+  const s = state.rawData?.settings || {};
+  if (branchId === 'branch_2') return s.branch2_name || 'الفرع الثاني';
+  return s.branch1_name || 'الفرع الرئيسي';
+}
+
+function getEffectiveWriteBranch(explicitSelectId = null) {
+  if (!isCloudMode()) return 'branch_1';
+  if (state.cloud.lockedBranchId) return state.cloud.lockedBranchId;
+  if (state.branchFilter === 'branch_1' || state.branchFilter === 'branch_2') {
+    return state.branchFilter;
+  }
+  if (explicitSelectId && $(explicitSelectId)) {
+    return $(explicitSelectId).value === 'branch_2' ? 'branch_2' : 'branch_1';
+  }
+  return 'branch_1';
+}
+
+function shouldHideProfit() {
+  if (!isCloudMode()) return false;
+  if (state.cloud.isOwner) return false;
+  return Boolean(state.rawData?.settings?.hide_profit_for_staff ?? true);
+}
+
+function populateBranchSelectElement(selectId, defaultBranch = 'branch_1') {
+  const sel = $(selectId);
+  if (!sel) return;
+  const b1 = getBranchLabel('branch_1');
+  const b2 = getBranchLabel('branch_2');
+  sel.innerHTML = `
+    <option value="branch_1" ${defaultBranch === 'branch_1' ? 'selected' : ''}>1️⃣ ${escapeHtml(b1)}</option>
+    <option value="branch_2" ${defaultBranch === 'branch_2' ? 'selected' : ''}>2️⃣ ${escapeHtml(b2)}</option>
+  `;
+}
+
 // ==================== تحديث البيانات وإعادة الرسم ====================
 async function refreshData() {
-  state.data = await getAllData();
+  state.localSnapshot = await getAllData();
+  state.cloud = getCloudStatus();
+
+  if (isCloudMode()) {
+    if (state.cloud.lockedBranchId) {
+      state.branchFilter = state.cloud.lockedBranchId;
+    }
+    state.rawData = getCloudDataset(state.localSnapshot.settings);
+    state.data = filterDataByBranch(state.rawData, state.branchFilter);
+  } else {
+    state.branchFilter = 'all';
+    state.rawData = state.localSnapshot;
+    state.data = state.localSnapshot;
+  }
+
   updateHeaderInfo();
+  renderBranchSwitcherBar();
   renderCurrentView();
   checkAndRenderReminders();
 }
@@ -138,12 +217,60 @@ function updateHeaderInfo() {
 function updateOnlineStatus() {
   const pill = $('offline-status-pill');
   if (!pill) return;
-  if (navigator.onLine) {
-    pill.textContent = '● جاهز بدون إنترنت';
+  if (isCloudMode()) {
+    if (navigator.onLine) {
+      pill.textContent = '☁️ متزامن سحابياً';
+      pill.classList.remove('is-offline');
+    } else {
+      pill.textContent = '⚡ محفوظ محلياً (سيُزامن عند عودة النت)';
+      pill.classList.add('is-offline');
+    }
+  } else if (navigator.onLine) {
+    pill.textContent = '● محلي بدون إنترنت';
     pill.classList.remove('is-offline');
   } else {
     pill.textContent = '● وضع عدم الاتصال (Offline)';
     pill.classList.add('is-offline');
+  }
+}
+
+function renderBranchSwitcherBar() {
+  const bar = $('branch-switcher-bar');
+  const content = $('branch-switcher-content');
+  if (!bar || !content) return;
+
+  if (!isCloudMode()) {
+    bar.classList.add('hidden');
+    content.innerHTML = '';
+    return;
+  }
+
+  bar.classList.remove('hidden');
+  const b1 = escapeHtml(getBranchLabel('branch_1'));
+  const b2 = escapeHtml(getBranchLabel('branch_2'));
+
+  if (state.cloud.isOwner) {
+    content.innerHTML = `
+      <div class="branch-pills" id="owner-branch-pills">
+        <button type="button" class="branch-pill ${state.branchFilter === 'all' ? 'active' : ''}" data-branch-filter="all">
+          🏢 الكل (الفرعين)
+        </button>
+        <button type="button" class="branch-pill ${state.branchFilter === 'branch_1' ? 'active' : ''}" data-branch-filter="branch_1">
+          1️⃣ ${b1}
+        </button>
+        <button type="button" class="branch-pill ${state.branchFilter === 'branch_2' ? 'active' : ''}" data-branch-filter="branch_2">
+          2️⃣ ${b2}
+        </button>
+      </div>
+    `;
+  } else {
+    const myBranchName = escapeHtml(getBranchLabel(state.cloud.lockedBranchId));
+    content.innerHTML = `
+      <div class="staff-branch-banner">
+        <span>📍 الفرع المتصل: ${myBranchName}</span>
+        <span style="font-size:0.75rem; color:var(--green);">☁️ مرتبط بحساب المدير</span>
+      </div>
+    `;
   }
 }
 
@@ -173,12 +300,48 @@ function renderCurrentView() {
 function renderHome() {
   const { start, end, label } = getDateRange(state.homePeriod, state.customStart, state.customEnd);
   const report = computeEconomicReport(state.data, start, end);
+  const hideProfit = shouldHideProfit();
 
-  $('home-period-label').textContent = label;
-  $('stat-net-profit-usd').textContent = formatMoney(report.netProfit.USD, 'USD');
-  $('stat-net-profit-syp').textContent = formatMoney(report.netProfit.SYP, 'SYP');
-  $('home-gross-profit-note').textContent =
-    `الربح الإجمالي قبل المصاريف: ${formatMoney(report.grossProfit.USD, 'USD')} | ${formatMoney(report.grossProfit.SYP, 'SYP')}`;
+  const branchSuffix = isCloudMode()
+    ? state.branchFilter === 'all'
+      ? ' — جميع الفروع'
+      : ` — ${getBranchLabel(state.branchFilter)}`
+    : '';
+  $('home-period-label').textContent = `${label}${branchSuffix}`;
+
+  // مقارنة الفرعين للمدير عند عرض الكل
+  const compareCard = $('home-branch-compare-card');
+  const compareGrid = $('home-branch-compare-grid');
+  if (isCloudMode() && state.cloud.isOwner && state.branchFilter === 'all') {
+    const rep1 = computeEconomicReport(filterDataByBranch(state.rawData, 'branch_1'), start, end);
+    const rep2 = computeEconomicReport(filterDataByBranch(state.rawData, 'branch_2'), start, end);
+    compareCard.classList.remove('hidden');
+    compareGrid.innerHTML = `
+      <div class="branch-mini-card" data-branch-filter="branch_1">
+        <h4>1️⃣ ${escapeHtml(getBranchLabel('branch_1'))}</h4>
+        <div class="branch-mini-row"><span>المبيعات ($):</span><strong>${formatMoney(rep1.sales.USD, 'USD')}</strong></div>
+        <div class="branch-mini-row"><span>المبيعات (ل.س):</span><strong>${formatMoney(rep1.sales.SYP, 'SYP')}</strong></div>
+        <div class="branch-mini-row"><span>صافي الربح:</span><strong style="color:var(--green);">${formatMoney(rep1.netProfit.USD, 'USD')}</strong></div>
+      </div>
+      <div class="branch-mini-card" data-branch-filter="branch_2">
+        <h4>2️⃣ ${escapeHtml(getBranchLabel('branch_2'))}</h4>
+        <div class="branch-mini-row"><span>المبيعات ($):</span><strong>${formatMoney(rep2.sales.USD, 'USD')}</strong></div>
+        <div class="branch-mini-row"><span>المبيعات (ل.س):</span><strong>${formatMoney(rep2.sales.SYP, 'SYP')}</strong></div>
+        <div class="branch-mini-row"><span>صافي الربح:</span><strong style="color:var(--green);">${formatMoney(rep2.netProfit.USD, 'USD')}</strong></div>
+      </div>
+    `;
+  } else {
+    compareCard.classList.add('hidden');
+  }
+
+  // إخفاء صافي الربح عن الموظفين إن اختار المدير ذلك
+  $('home-profit-hero-card').classList.toggle('hidden', hideProfit);
+  if (!hideProfit) {
+    $('stat-net-profit-usd').textContent = formatMoney(report.netProfit.USD, 'USD');
+    $('stat-net-profit-syp').textContent = formatMoney(report.netProfit.SYP, 'SYP');
+    $('home-gross-profit-note').textContent =
+      `الربح الإجمالي قبل المصاريف: ${formatMoney(report.grossProfit.USD, 'USD')} | ${formatMoney(report.grossProfit.SYP, 'SYP')}`;
+  }
 
   $('stat-sales-usd').textContent = formatMoney(report.sales.USD, 'USD');
   $('stat-sales-syp').textContent = formatMoney(report.sales.SYP, 'SYP');
@@ -209,7 +372,7 @@ function renderHome() {
     lowList.innerHTML = report.lowStockProducts
       .map(
         (p) =>
-          `<button type="button" class="low-chip" data-open-ledger="${p.id}">
+          `<button type="button" class="low-chip" data-open-ledger="${escapeHtml(p.id)}">
             ${escapeHtml(p.name)} (المتبقي: ${p.current_stock})
           </button>`
       )
@@ -223,6 +386,7 @@ function renderHome() {
   const sortedExp = [...report.periodExpenses].sort(
     (a, b) => new Date(b.expense_date) - new Date(a.expense_date)
   );
+  const canDeleteExpense = !isCloudMode() || state.cloud.isOwner;
   if (sortedExp.length === 0) {
     expList.innerHTML = `<div class="muted" style="text-align:center; padding:8px 0;">لا توجد مصاريف مسجلة في هذه الفترة</div>`;
   } else {
@@ -232,11 +396,14 @@ function renderHome() {
         <div class="simple-row">
           <div class="simple-row-info">
             <strong>${escapeHtml(exp.title)}</strong>
-            <small>${formatDateTimeAr(exp.expense_date)}${exp.notes ? ` • ${escapeHtml(exp.notes)}` : ''}</small>
+            <small>
+              ${isCloudMode() && state.branchFilter === 'all' ? `[${escapeHtml(getBranchLabel(exp.branchId))}] • ` : ''}
+              ${formatDateTimeAr(exp.expense_date)}${exp.notes ? ` • ${escapeHtml(exp.notes)}` : ''}
+            </small>
           </div>
           <div class="simple-row-right">
             <span class="expense-amt">${formatMoney(exp.amount, exp.currency)}</span>
-            <button type="button" class="btn-remove-row" data-del-expense="${exp.id}" title="حذف المصروف">✕</button>
+            ${canDeleteExpense ? `<button type="button" class="btn-remove-row" data-del-expense="${escapeHtml(exp.id)}" title="حذف المصروف">✕</button>` : ''}
           </div>
         </div>`
       )
@@ -253,12 +420,13 @@ function renderHome() {
 
 // ==================== 2. الفواتير ====================
 function renderInvoices() {
-  const prodMap = new Map(state.data.products.map((p) => [p.id, p]));
-  const partyMap = new Map(state.data.parties.map((p) => [p.id, p]));
+  const prodMap = new Map(state.data.products.map((p) => [String(p.id), p]));
+  const partyMap = new Map(state.data.parties.map((p) => [String(p.id), p]));
   const itemsByInv = new Map();
   for (const it of state.data.invoice_items) {
-    if (!itemsByInv.has(it.invoice_id)) itemsByInv.set(it.invoice_id, []);
-    itemsByInv.get(it.invoice_id).push(it);
+    const k = String(it.invoice_id);
+    if (!itemsByInv.has(k)) itemsByInv.set(k, []);
+    itemsByInv.get(k).push(it);
   }
 
   const q = state.invoiceSearch.trim().toLowerCase();
@@ -273,20 +441,20 @@ function renderInvoices() {
       }
 
       if (!q) return true;
-      const party = inv.party_id ? partyMap.get(inv.party_id) : null;
-      const items = itemsByInv.get(inv.id) || [];
+      const party = inv.party_id ? partyMap.get(String(inv.party_id)) : null;
+      const items = itemsByInv.get(String(inv.id)) || [];
       const hay = [
         String(inv.invoice_number),
         party?.name || '',
         party?.phone || '',
         inv.notes || '',
-        ...items.map((it) => `${prodMap.get(it.product_id)?.name || ''} ${it.serial_numbers || ''}`)
+        ...items.map((it) => `${prodMap.get(String(it.product_id))?.name || ''} ${it.serial_numbers || ''}`)
       ]
         .join(' ')
         .toLowerCase();
       return hay.includes(q);
     })
-    .sort((a, b) => new Date(b.invoice_date) - new Date(a.invoice_date) || b.id - a.id);
+    .sort((a, b) => new Date(b.invoice_date) - new Date(a.invoice_date) || String(b.id).localeCompare(String(a.id)));
 
   const listEl = $('invoices-list');
   if (filtered.length === 0) {
@@ -299,10 +467,12 @@ function renderInvoices() {
     return;
   }
 
+  const showBranchBadge = isCloudMode() && state.branchFilter === 'all';
+
   listEl.innerHTML = filtered
     .map((inv) => {
-      const party = inv.party_id ? partyMap.get(inv.party_id) : null;
-      const items = itemsByInv.get(inv.id) || [];
+      const party = inv.party_id ? partyMap.get(String(inv.party_id)) : null;
+      const items = itemsByInv.get(String(inv.id)) || [];
       const isCancelled = inv.status === 'cancelled';
       const typeBadgeClass =
         inv.type === 'sale'
@@ -321,7 +491,7 @@ function renderInvoices() {
 
       const itemsPreview = items
         .map((it) => {
-          const p = prodMap.get(it.product_id);
+          const p = prodMap.get(String(it.product_id));
           return `${p ? p.name : 'صنف'} (×${it.quantity})`;
         })
         .join(' • ');
@@ -336,6 +506,7 @@ function renderInvoices() {
             <div class="entity-sub">👤 ${escapeHtml(partyLabel)} • ${formatDateTimeAr(inv.invoice_date)}</div>
           </div>
           <div class="badges-row">
+            ${showBranchBadge ? `<span class="badge badge-branch">🏢 ${escapeHtml(getBranchLabel(inv.branchId))}</span>` : ''}
             <span class="badge ${typeBadgeClass}">${INVOICE_TYPE_LABEL[inv.type]}</span>
             ${isCancelled ? `<span class="badge badge-cancelled">ملغاة / مرتجع</span>` : ''}
             ${!isCancelled && inv.updated_at ? `<span class="badge badge-opening">معدّلة</span>` : ''}
@@ -364,9 +535,9 @@ function renderInvoices() {
         </div>
 
         <div class="entity-actions">
-          <button type="button" class="btn btn-outline-primary" data-view-invoice="${inv.id}">👁️ عرض ومشاركة</button>
-          ${!isCancelled ? `<button type="button" class="btn btn-outline-secondary" data-edit-invoice="${inv.id}">✏️ تعديل</button>` : ''}
-          ${!isCancelled ? `<button type="button" class="btn btn-outline-danger" data-cancel-invoice="${inv.id}">↩️ إلغاء/مرتجع</button>` : ''}
+          <button type="button" class="btn btn-outline-primary" data-view-invoice="${escapeHtml(inv.id)}">👁️ عرض ومشاركة</button>
+          ${!isCancelled ? `<button type="button" class="btn btn-outline-secondary" data-edit-invoice="${escapeHtml(inv.id)}">✏️ تعديل</button>` : ''}
+          ${!isCancelled ? `<button type="button" class="btn btn-outline-danger" data-cancel-invoice="${escapeHtml(inv.id)}">↩️ إلغاء/مرتجع</button>` : ''}
         </div>
       </article>`;
     })
@@ -396,7 +567,6 @@ function renderStock() {
   $('stock-val-usd').textContent = formatMoney(val.USD, 'USD');
   $('stock-val-syp').textContent = formatMoney(val.SYP, 'SYP');
 
-  // بناء أزرار التصنيفات ديناميكياً
   const categories = Array.from(new Set(products.map((p) => p.category || 'أخرى')));
   const chipsEl = $('stock-category-chips');
   const chipList = [
@@ -434,6 +604,8 @@ function renderStock() {
     return;
   }
 
+  const showBranchBadge = isCloudMode() && state.branchFilter === 'all';
+
   listEl.innerHTML = filtered
     .map((p) => {
       const isLow = Number(p.current_stock) <= threshold;
@@ -446,6 +618,7 @@ function renderStock() {
               🏷️ ${escapeHtml(p.category || 'أخرى')}${p.model ? ` • موديل: ${escapeHtml(p.model)}` : ''}
             </div>
             <div class="badges-row" style="margin-top:6px;">
+              ${showBranchBadge ? `<span class="badge badge-branch">🏢 ${escapeHtml(getBranchLabel(p.branchId))}</span>` : ''}
               <span class="${p.currency === 'USD' ? 'badge-usd' : 'badge-syp'}">
                 بيع: ${formatMoney(p.default_sell_price, p.currency)}
               </span>
@@ -462,15 +635,15 @@ function renderStock() {
         </div>
 
         <div class="entity-actions">
-          <button type="button" class="btn btn-outline-primary" data-open-ledger="${p.id}">📋 حركة الصنف بالتاريخ</button>
-          <button type="button" class="btn btn-outline-secondary" data-edit-product="${p.id}">✏️ تعديل</button>
+          <button type="button" class="btn btn-outline-primary" data-open-ledger="${escapeHtml(p.id)}">📋 حركة الصنف بالتاريخ</button>
+          <button type="button" class="btn btn-outline-secondary" data-edit-product="${escapeHtml(p.id)}">✏️ تعديل</button>
         </div>
       </article>`;
     })
     .join('');
 }
 
-// ==================== 4. العملاء والتجار والنسخ الاحتياطي ====================
+// ==================== 4. العملاء والتجار والفروع والنسخ الاحتياطي ====================
 function renderParties() {
   document.querySelectorAll('#parties-subtabs .sub-tab').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.subtab === state.partiesSubtab);
@@ -521,6 +694,8 @@ function renderParties() {
     return;
   }
 
+  const showBranchBadge = isCloudMode() && state.branchFilter === 'all';
+
   listEl.innerHTML = list
     .map((entry) => {
       const p = entry.party;
@@ -539,9 +714,12 @@ function renderParties() {
               ${p.notes ? ` • ${escapeHtml(p.notes)}` : ''}
             </div>
           </div>
-          <span class="badge ${hasDebt ? 'badge-debt' : 'badge-paid'}">
-            ${hasDebt ? (isSupplier ? 'له دين علينا' : 'عليه دين لنا') : 'الحساب خالص'}
-          </span>
+          <div class="badges-row">
+            ${showBranchBadge ? `<span class="badge badge-branch">🏢 ${escapeHtml(getBranchLabel(p.branchId))}</span>` : ''}
+            <span class="badge ${hasDebt ? 'badge-debt' : 'badge-paid'}">
+              ${hasDebt ? (isSupplier ? 'له دين علينا' : 'عليه دين لنا') : 'الحساب خالص'}
+            </span>
+          </div>
         </div>
 
         <div class="entity-amounts">
@@ -563,26 +741,270 @@ function renderParties() {
         </div>
 
         <div class="entity-actions">
-          <button type="button" class="btn btn-success" data-quick-pay="${p.id}" data-pay-dir="${isSupplier ? 'out' : 'in'}">
+          <button type="button" class="btn btn-success" data-quick-pay="${escapeHtml(p.id)}" data-pay-dir="${isSupplier ? 'out' : 'in'}">
             💵 ${isSupplier ? 'دفع دفعة' : 'قبض دفعة'}
           </button>
-          <button type="button" class="btn btn-outline-primary" data-party-stmt="${p.id}">📋 كشف حساب</button>
-          <button type="button" class="btn btn-outline-secondary" data-edit-party="${p.id}">✏️</button>
+          <button type="button" class="btn btn-outline-primary" data-party-stmt="${escapeHtml(p.id)}">📋 كشف حساب</button>
+          <button type="button" class="btn btn-outline-secondary" data-edit-party="${escapeHtml(p.id)}">✏️</button>
         </div>
       </article>`;
     })
     .join('');
 }
 
+function renderCloudSyncCard() {
+  const box = $('cloud-sync-body');
+  if (!box) return;
+  const c = state.cloud;
+  const inIframe = window.self !== window.top;
+  const standaloneUrl = new URL(window.location.href);
+  if (standaloneUrl.hostname === '127.0.0.1') standaloneUrl.hostname = 'localhost';
+
+  if (!c.sdkLoaded) {
+    box.innerHTML = `
+      <div class="info-box">
+        <strong>⚡ الوضع المحلي بدون إنترنت مفعّل</strong><br/>
+        لتفعيل المزامنة السحابية وربط الفرعين، افتح التطبيق مرة واحدة بوجود إنترنت ثم سجّل الدخول بحساب Google.
+      </div>
+    `;
+    return;
+  }
+
+  // 1. لم يسجل الدخول بعد
+  if (!c.user) {
+    box.innerHTML = `
+      <p class="muted">
+        اربط <strong>هاتف الفرع الأول</strong> و<strong>هاتف الفرع الثاني</strong> و<strong>هاتف المدير</strong> بحفظ سحابي مشفّر ومجاني — يبقى العمل أوفلاين بالكامل عند انقطاع الإنترنت ويتزامن تلقائياً فور عودته!
+      </p>
+      <div class="btn-stack">
+        <button type="button" class="btn google-signin-btn btn-block" id="btn-google-signin">
+          🔐 تسجيل الدخول بحساب Google لربط الفروع
+        </button>
+        ${
+          inIframe || state.authFallbackLink
+            ? `<a class="btn btn-outline-primary btn-block" href="${escapeHtml(standaloneUrl.toString())}" target="_blank" rel="noopener noreferrer">
+                🌐 افتح التطبيق في المتصفح لتسجيل الدخول
+              </a>`
+            : ''
+        }
+      </div>
+    `;
+    $('btn-google-signin').onclick = handleGoogleSignIn;
+    return;
+  }
+
+  // 2. مسجل دخول لكن لم يرتبط بمحل بعد
+  if (!c.shopId || c.role === 'none') {
+    box.innerHTML = `
+      <div class="cloud-status-box">
+        <div><strong>الحساب المتصل:</strong> ${escapeHtml(c.user.email)}</div>
+        <div class="muted" style="margin:4px 0 0;">اختر دور هذا الهاتف لمرة واحدة فقط:</div>
+      </div>
+      <div class="btn-stack">
+        <button type="button" class="btn btn-primary btn-lg-touch btn-block" id="btn-create-owner-shop">
+          👑 أنا صاحب المحل (المدير) — تفعيل السحابة وربط الفرعين
+        </button>
+        <div class="info-box">
+          <strong>👤 هل أنت موظف في الفرع الأول أو الثاني؟</strong><br/>
+          أرسل هذا الإيميل إلى صاحب المحل (المدير) ليضيفه في إعدادات الفروع على هاتفه:<br/>
+          <strong style="display:block; margin:6px 0; direction:ltr; text-align:center; background:#fff; padding:6px; border-radius:8px;">${escapeHtml(c.user.email)}</strong>
+          <div class="btn-row">
+            <button type="button" class="btn btn-sm btn-outline-primary" id="btn-copy-my-email">📋 نسخ إيميلي</button>
+            <button type="button" class="btn btn-sm btn-success" id="btn-recheck-branch">🔄 تحديث الاتصال</button>
+          </div>
+        </div>
+        <button type="button" class="btn btn-outline-secondary btn-block" id="btn-cloud-signout">تسجيل الخروج</button>
+      </div>
+    `;
+
+    $('btn-create-owner-shop').onclick = async () => {
+      try {
+        const ls = state.localSnapshot?.settings || {};
+        await createOwnerShop({
+          shopName: ls.shop_name || 'محل كهربائيات - وكيل الحافظ',
+          shopPhone: ls.shop_phone || '',
+          defaultExchangeRate: ls.default_exchange_rate || 14500,
+          lowStockThreshold: ls.low_stock_threshold ?? 2
+        });
+        showToast('تم تفعيل السحابة بنجاح! يمكنك الآن إضافة إيميل موظف الفرع 1 والفرع 2 ☁️', 'success', 4500);
+      } catch (err) {
+        showToast('تعذر إنشاء مساحة المحل — تأكد من الاتصال بالإنترنت', 'error', 4500);
+        console.error(err);
+      }
+    };
+
+    $('btn-copy-my-email').onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(c.user.email);
+        showToast('تم نسخ إيميلك — أرسله للمدير عبر واتساب', 'success');
+      } catch {
+        showToast(c.user.email, 'info', 5000);
+      }
+    };
+
+    $('btn-recheck-branch').onclick = () => window.location.reload();
+    $('btn-cloud-signout').onclick = handleGoogleSignOut;
+    return;
+  }
+
+  // 3. المدير (Owner) متصل بمساحة المحل
+  if (c.isOwner) {
+    const s = c.shop || {};
+    const hasLocalToUpload =
+      (state.localSnapshot?.products?.length || 0) > 0 ||
+      (state.localSnapshot?.invoices?.length || 0) > 0;
+
+    box.innerHTML = `
+      <div class="cloud-status-box">
+        <span class="cloud-role-pill">👑 المدير (صاحب المحل) — متزامن سحابياً</span>
+        <div><strong>الحساب:</strong> ${escapeHtml(c.user.email)}</div>
+        <div class="muted" style="margin:3px 0 0;">يمكنك التبديل بين الفرع 1 والفرع 2 والكل من الشريط العلوي، ومتابعة العمل لحظياً.</div>
+      </div>
+
+      <form id="branches-config-form" class="form-stack">
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="cfg-b1-name">اسم الفرع الأول</label>
+            <input type="text" id="cfg-b1-name" value="${escapeHtml(s.branch1Name || 'الفرع الرئيسي')}" required />
+          </div>
+          <div class="form-group">
+            <label for="cfg-b2-name">اسم الفرع الثاني</label>
+            <input type="text" id="cfg-b2-name" value="${escapeHtml(s.branch2Name || 'الفرع الثاني')}" required />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="cfg-b1-email">إيميل Gmail موظف الفرع الأول (يرى ويسجل الفرع 1 فقط)</label>
+          <input type="email" id="cfg-b1-email" dir="ltr" placeholder="branch1@gmail.com" value="${escapeHtml(s.branch1Email || '')}" />
+        </div>
+
+        <div class="form-group">
+          <label for="cfg-b2-email">إيميل Gmail موظف الفرع الثاني (يرى ويسجل الفرع 2 فقط)</label>
+          <input type="email" id="cfg-b2-email" dir="ltr" placeholder="branch2@gmail.com" value="${escapeHtml(s.branch2Email || '')}" />
+        </div>
+
+        <label class="toggle-inline">
+          <input type="checkbox" id="cfg-hide-profit" ${s.hideProfitForStaff !== false ? 'checked' : ''} />
+          <span>🔒 إخفاء «صافي الربح» عن موظفي الفرعين (يظهر للمدير فقط)</span>
+        </label>
+
+        <button type="submit" class="btn btn-primary btn-block">💾 حفظ إعدادات الفرعين والصلاحيات</button>
+      </form>
+
+      ${
+        hasLocalToUpload
+          ? `<div style="margin-top:10px; padding-top:10px; border-top:1px dashed var(--border);">
+              <button type="button" class="btn btn-outline-primary btn-block" id="btn-upload-local-cloud">
+                ☁️ رفع البيانات المحلية القديمة إلى السحابة (${escapeHtml(s.branch1Name || 'الفرع الرئيسي')})
+              </button>
+            </div>`
+          : ''
+      }
+
+      <button type="button" class="btn btn-outline-secondary btn-block" id="btn-cloud-signout" style="margin-top:8px;">
+        تسجيل الخروج من السحابة
+      </button>
+    `;
+
+    $('branches-config-form').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        await updateShopSettingsCloud({
+          branch1Name: $('cfg-b1-name').value.trim() || 'الفرع الرئيسي',
+          branch2Name: $('cfg-b2-name').value.trim() || 'الفرع الثاني',
+          branch1Email: $('cfg-b1-email').value.trim().toLowerCase(),
+          branch2Email: $('cfg-b2-email').value.trim().toLowerCase(),
+          hideProfitForStaff: $('cfg-hide-profit').checked
+        });
+        showToast('تم حفظ إعدادات الفرعين وصلاحيات الموظفين بنجاح ✅', 'success');
+      } catch (err) {
+        showToast('تعذر حفظ إعدادات الفروع — تأكد من صحة الإيميل والاتصال', 'error', 4200);
+        console.error(err);
+      }
+    };
+
+    const uploadBtn = $('btn-upload-local-cloud');
+    if (uploadBtn) {
+      uploadBtn.onclick = async () => {
+        if (!confirm('سيتم نسخ الأصناف والزبائن والفواتير المحفوظة سابقاً على هذا الهاتف إلى السحابة (الفرع الرئيسي). هل تريد المتابعة؟')) {
+          return;
+        }
+        try {
+          uploadBtn.disabled = true;
+          uploadBtn.textContent = 'جاري الرفع للسحابة...';
+          await uploadLocalDataToCloud(state.localSnapshot, 'branch_1');
+          showToast('تم رفع البيانات المحلية إلى السحابة بنجاح ☁️✅', 'success', 4500);
+        } catch (err) {
+          showToast('حدث خطأ أثناء الرفع للسحابة', 'error');
+          console.error(err);
+        } finally {
+          uploadBtn.disabled = false;
+        }
+      };
+    }
+
+    $('btn-cloud-signout').onclick = handleGoogleSignOut;
+    return;
+  }
+
+  // 4. موظف فرع متصل
+  const branchName = getBranchLabel(c.lockedBranchId);
+  box.innerHTML = `
+    <div class="cloud-status-box">
+      <span class="cloud-role-pill">📍 موظف فرع — ${escapeHtml(branchName)}</span>
+      <div><strong>الحساب:</strong> ${escapeHtml(c.user.email)}</div>
+      <div class="muted" style="margin:3px 0 0;">كل فاتورة تسجّلها تُحفظ في هاتفك فوراً وتظهر لحظياً على هاتف المدير.</div>
+    </div>
+    <button type="button" class="btn btn-outline-secondary btn-block" id="btn-cloud-signout">تسجيل الخروج</button>
+  `;
+  $('btn-cloud-signout').onclick = handleGoogleSignOut;
+}
+
+async function handleGoogleSignIn() {
+  try {
+    await signInWithGoogle();
+    state.authFallbackLink = false;
+    showToast('تم تسجيل الدخول بحساب Google بنجاح ✅', 'success');
+  } catch (err) {
+    const code = err?.code || '';
+    if (
+      code === 'auth/popup-blocked' ||
+      code === 'auth/popup-closed-by-user' ||
+      code === 'auth/cancelled-popup-request' ||
+      code === 'auth/unauthorized-domain'
+    ) {
+      state.authFallbackLink = true;
+      renderCloudSyncCard();
+      showToast('إذا لم تفتح نافذة Google، اضغط زر «افتح التطبيق في المتصفح لتسجيل الدخول» أدناه', 'info', 5000);
+    } else {
+      showToast(err?.message || 'تعذر تسجيل الدخول بحساب Google', 'error', 4500);
+    }
+  }
+}
+
+async function handleGoogleSignOut() {
+  if (!confirm('هل تريد تسجيل الخروج من المزامنة السحابية على هذا الهاتف؟')) return;
+  await signOutCloud();
+  showToast('تم تسجيل الخروج بنجاح', 'info');
+}
+
 function renderBackupAndSettings() {
+  renderCloudSyncCard();
+
   const s = state.data.settings;
   $('set-shop-name').value = s.shop_name || 'محل كهربائيات - وكيل الحافظ';
   $('set-shop-phone').value = s.shop_phone || '';
   $('set-exchange-rate').value = s.default_exchange_rate || 14500;
   $('set-low-stock').value = s.low_stock_threshold ?? 2;
 
-  $('settings-last-backup-label').textContent = s.last_weekly_backup_date
-    ? formatDateTimeAr(s.last_weekly_backup_date)
+  // موظف الفرع لا يعدل إعدادات المحل العامة
+  const lockSettings = isCloudMode() && !state.cloud.isOwner;
+  $('settings-form').querySelectorAll('input, button').forEach((el) => {
+    el.disabled = lockSettings;
+  });
+
+  $('settings-last-backup-label').textContent = state.localSnapshot?.settings?.last_weekly_backup_date
+    ? formatDateTimeAr(state.localSnapshot.settings.last_weekly_backup_date)
     : 'لم يتم أخذ نسخة احتياطية بعد';
 
   updateNotificationButtonLabel();
@@ -603,6 +1025,16 @@ function updateNotificationButtonLabel() {
 }
 
 // ==================== نافذة الفاتورة (إنشاء / تعديل) ====================
+function getProductsForBranch(branchId) {
+  if (!isCloudMode()) return state.rawData.products;
+  return state.rawData.products.filter((p) => (p.branchId || 'branch_1') === branchId);
+}
+
+function getPartiesForBranch(branchId) {
+  if (!isCloudMode()) return state.rawData.parties;
+  return state.rawData.parties.filter((p) => (p.branchId || 'branch_1') === branchId);
+}
+
 function openInvoiceModal(type = 'sale', editInvoiceId = null) {
   const s = state.data.settings;
   const isEdit = Boolean(editInvoiceId);
@@ -610,17 +1042,23 @@ function openInvoiceModal(type = 'sale', editInvoiceId = null) {
   let existingItems = [];
 
   if (isEdit) {
-    invoice = state.data.invoices.find((i) => i.id === Number(editInvoiceId));
+    invoice = state.rawData.invoices.find((i) => String(i.id) === String(editInvoiceId));
     if (!invoice || invoice.status === 'cancelled') {
       showToast('لا يمكن تعديل هذه الفاتورة', 'error');
       return;
     }
     type = invoice.type;
-    existingItems = state.data.invoice_items.filter((it) => it.invoice_id === invoice.id);
+    existingItems = state.rawData.invoice_items.filter((it) => String(it.invoice_id) === String(invoice.id));
   }
 
-  if (state.data.products.length === 0) {
-    showToast('يرجى إضافة صنف واحد على الأقل في المخزن أولاً', 'error');
+  const targetBranch = isEdit ? invoice.branchId || 'branch_1' : getEffectiveWriteBranch();
+  const showBranchPicker = isCloudMode() && state.cloud.isOwner && state.branchFilter === 'all' && !isEdit;
+  $('inv-branch-group').classList.toggle('hidden', !showBranchPicker);
+  populateBranchSelectElement('inv-branch', targetBranch);
+
+  const availProducts = getProductsForBranch(targetBranch);
+  if (availProducts.length === 0 && !showBranchPicker) {
+    showToast('يرجى إضافة صنف واحد على الأقل في مخزن هذا الفرع أولاً', 'error');
     switchTab('stock');
     openProductModal();
     return;
@@ -639,7 +1077,6 @@ function openInvoiceModal(type = 'sale', editInvoiceId = null) {
   $('inv-date').value = toDatetimeLocalValue(isEdit ? invoice.invoice_date : null);
   $('inv-notes').value = isEdit ? invoice.notes || '' : '';
 
-  // تعبئة قائمة الأطراف
   const partyGroup = $('inv-party-group');
   const payFields = $('inv-payment-fields');
   if (type === 'opening_balance') {
@@ -649,16 +1086,15 @@ function openInvoiceModal(type = 'sale', editInvoiceId = null) {
     partyGroup.classList.remove('hidden');
     payFields.classList.remove('hidden');
     $('inv-party-label').textContent = type === 'purchase' ? 'التاجر / المورد *' : 'الزبون';
-    populateInvoicePartySelect(type, isEdit ? invoice.party_id : null);
+    populateInvoicePartySelect(type, isEdit ? invoice.party_id : null, targetBranch);
   }
 
-  // تعبئة صفوف الأصناف
   const container = $('inv-items-container');
   container.innerHTML = '';
   if (isEdit && existingItems.length > 0) {
-    existingItems.forEach((it) => addInvoiceItemRow(it));
+    existingItems.forEach((it) => addInvoiceItemRow(it, targetBranch));
   } else {
-    addInvoiceItemRow();
+    addInvoiceItemRow(null, targetBranch);
   }
 
   $('inv-paid').value = isEdit ? invoice.paid_amount : 0;
@@ -666,10 +1102,11 @@ function openInvoiceModal(type = 'sale', editInvoiceId = null) {
   openModal('modal-invoice-form');
 }
 
-function populateInvoicePartySelect(type, selectedId = null) {
+function populateInvoicePartySelect(type, selectedId = null, branchId = null) {
   const sel = $('inv-party');
   const targetType = type === 'purchase' ? 'supplier' : 'customer';
-  const parties = state.data.parties
+  const bId = branchId || getEffectiveWriteBranch('inv-branch');
+  const parties = getPartiesForBranch(bId)
     .filter((p) => p.type === targetType)
     .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
 
@@ -683,7 +1120,7 @@ function populateInvoicePartySelect(type, selectedId = null) {
     parties
       .map(
         (p) =>
-          `<option value="${p.id}" ${Number(selectedId) === p.id ? 'selected' : ''}>${escapeHtml(p.name)}${p.phone ? ` (${escapeHtml(p.phone)})` : ''}</option>`
+          `<option value="${escapeHtml(p.id)}" ${String(selectedId || '') === String(p.id) ? 'selected' : ''}>${escapeHtml(p.name)}${p.phone ? ` (${escapeHtml(p.phone)})` : ''}</option>`
       )
       .join('');
 }
@@ -696,11 +1133,12 @@ function convertPrice(amount, fromCur, toCur, rate) {
   return val;
 }
 
-function addInvoiceItemRow(existing = null) {
+function addInvoiceItemRow(existing = null, branchId = null) {
   const container = $('inv-items-container');
   const rowIdx = container.children.length + 1;
   const invType = $('inv-type').value;
-  const products = [...state.data.products].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  const bId = branchId || getEffectiveWriteBranch('inv-branch');
+  const products = [...getProductsForBranch(bId)].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
 
   const row = document.createElement('div');
   row.className = 'inv-item-row';
@@ -710,7 +1148,7 @@ function addInvoiceItemRow(existing = null) {
     products
       .map(
         (p) =>
-          `<option value="${p.id}" ${existing && Number(existing.product_id) === p.id ? 'selected' : ''}>
+          `<option value="${escapeHtml(p.id)}" ${existing && String(existing.product_id) === String(p.id) ? 'selected' : ''}>
             ${escapeHtml(p.name)}${p.model ? ` (${escapeHtml(p.model)})` : ''} — المتوفر: ${p.current_stock}
           </option>`
       )
@@ -764,7 +1202,7 @@ function addInvoiceItemRow(existing = null) {
   const inpBuyCost = row.querySelector('.row-buy-cost');
 
   selProd.addEventListener('change', () => {
-    const prod = state.data.products.find((p) => p.id === Number(selProd.value));
+    const prod = state.rawData.products.find((p) => String(p.id) === String(selProd.value));
     if (!prod) return;
     const invCur = $('inv-currency').value;
     const rate = Number($('inv-exchange-rate').value) || 14500;
@@ -807,17 +1245,16 @@ function recalcInvoiceFormTotals(autoFillPaid = false) {
   let total = 0;
 
   rows.forEach((row) => {
-    const prodId = Number(row.querySelector('.row-product').value);
+    const prodId = row.querySelector('.row-product').value;
     const qty = Number(row.querySelector('.row-qty').value) || 0;
     const price = Number(row.querySelector('.row-price').value) || 0;
     const sub = roundByCurrency(qty * price, invCur);
     total += sub;
     row.querySelector('.row-subtotal').textContent = formatMoney(sub, invCur);
 
-    // تنبيه فوري في حال البيع بكمية أكبر من المخزون
     const warnEl = row.querySelector('.row-stock-warn');
     if (invType === 'sale' && prodId) {
-      const prod = state.data.products.find((p) => p.id === prodId);
+      const prod = state.rawData.products.find((p) => String(p.id) === String(prodId));
       if (prod && qty > prod.current_stock && !$('inv-id').value) {
         warnEl.textContent = `⚠️ المتوفر بالمخزن: ${prod.current_stock}`;
       } else {
@@ -845,17 +1282,18 @@ async function handleInvoiceSubmit(e) {
   const type = $('inv-type').value;
   const currency = $('inv-currency').value;
   const exchangeRate = Number($('inv-exchange-rate').value) || 14500;
-  const partyId = type === 'opening_balance' ? null : ($('inv-party').value ? Number($('inv-party').value) : null);
+  const partyId = type === 'opening_balance' ? null : ($('inv-party').value || null);
   const dateVal = $('inv-date').value;
   const paidAmount = type === 'opening_balance' ? 0 : Number($('inv-paid').value) || 0;
   const notes = $('inv-notes').value;
+  const targetBranch = getEffectiveWriteBranch('inv-branch');
 
   const rows = $('inv-items-container').querySelectorAll('.inv-item-row');
   const items = [];
   let total = 0;
 
   for (const row of rows) {
-    const product_id = Number(row.querySelector('.row-product').value);
+    const product_id = row.querySelector('.row-product').value;
     const quantity = Number(row.querySelector('.row-qty').value) || 0;
     const unit_price = Number(row.querySelector('.row-price').value) || 0;
     const buy_price_at_moment =
@@ -867,7 +1305,13 @@ async function handleInvoiceSubmit(e) {
       return;
     }
     total += quantity * unit_price;
-    items.push({ product_id, quantity, unit_price, buy_price_at_moment, serial_numbers });
+    items.push({
+      product_id: isCloudMode() ? String(product_id) : Number(product_id),
+      quantity,
+      unit_price,
+      buy_price_at_moment,
+      serial_numbers
+    });
   }
 
   total = roundByCurrency(total, currency);
@@ -884,7 +1328,7 @@ async function handleInvoiceSubmit(e) {
 
   const payload = {
     type,
-    party_id: partyId,
+    party_id: partyId ? (isCloudMode() ? String(partyId) : Number(partyId)) : null,
     invoice_date: dateVal ? new Date(dateVal).toISOString() : new Date().toISOString(),
     currency,
     exchange_rate: exchangeRate,
@@ -895,13 +1339,16 @@ async function handleInvoiceSubmit(e) {
 
   try {
     let saved;
-    if (editId) {
-      saved = await updateInvoice(Number(editId), payload);
-      showToast('تم تعديل الفاتورة وتحديث المخزون بنجاح', 'success');
+    if (isCloudMode()) {
+      saved = editId
+        ? await cloudUpdateInvoice(editId, payload)
+        : await cloudCreateInvoice(payload, targetBranch);
     } else {
-      saved = await createInvoice(payload);
-      showToast('تم حفظ الفاتورة وتحديث المخزون بنجاح', 'success');
+      saved = editId
+        ? await updateInvoice(Number(editId), payload)
+        : await createInvoice(payload);
     }
+    showToast(editId ? 'تم تعديل الفاتورة وتحديث المخزون بنجاح' : 'تم حفظ الفاتورة وتحديث المخزون بنجاح', 'success');
     closeModal('modal-invoice-form');
     await refreshData();
     openInvoiceDetailModal(saved.id, true);
@@ -912,12 +1359,14 @@ async function handleInvoiceSubmit(e) {
 
 // ==================== تفاصيل الفاتورة والمشاركة الفورية ====================
 function openInvoiceDetailModal(invoiceId, justSaved = false) {
-  const inv = state.data.invoices.find((i) => i.id === Number(invoiceId));
+  const inv = state.rawData.invoices.find((i) => String(i.id) === String(invoiceId));
   if (!inv) return;
 
-  const items = state.data.invoice_items.filter((it) => it.invoice_id === inv.id);
-  const prodMap = new Map(state.data.products.map((p) => [p.id, p]));
-  const party = inv.party_id ? state.data.parties.find((p) => p.id === inv.party_id) : null;
+  const items = state.rawData.invoice_items.filter((it) => String(it.invoice_id) === String(inv.id));
+  const prodMap = new Map(state.rawData.products.map((p) => [String(p.id), p]));
+  const party = inv.party_id
+    ? state.rawData.parties.find((p) => String(p.id) === String(inv.party_id))
+    : null;
   const isCancelled = inv.status === 'cancelled';
 
   $('inv-detail-title').textContent = `${INVOICE_TYPE_LABEL[inv.type]} #${inv.invoice_number}`;
@@ -933,7 +1382,7 @@ function openInvoiceDetailModal(invoiceId, justSaved = false) {
 
   const itemsHtml = items
     .map((it) => {
-      const p = prodMap.get(it.product_id);
+      const p = prodMap.get(String(it.product_id));
       const sub = roundByCurrency((Number(it.quantity) || 0) * (Number(it.unit_price) || 0), inv.currency);
       return `
       <div class="simple-row">
@@ -954,6 +1403,7 @@ function openInvoiceDetailModal(invoiceId, justSaved = false) {
     ${isCancelled ? `<div class="warning-box" style="margin-bottom:10px;">❌ هذه الفاتورة <strong>ملغاة / مرتجع</strong>${inv.cancel_reason ? ` — السبب: ${escapeHtml(inv.cancel_reason)}` : ''}</div>` : ''}
 
     <div class="info-box" style="margin-bottom:12px;">
+      ${isCloudMode() ? `<div><strong>الفرع:</strong> 🏢 ${escapeHtml(getBranchLabel(inv.branchId))}</div>` : ''}
       <div><strong>الطرف:</strong> ${escapeHtml(partyName)}</div>
       <div><strong>التاريخ:</strong> ${formatDateTimeAr(inv.invoice_date)}</div>
       <div><strong>العملة:</strong> ${inv.currency === 'USD' ? 'دولار أمريكي ($)' : 'ليرة سورية (ل.س)'} (سعر الصرف المرجعي: ${Number(inv.exchange_rate || 0).toLocaleString('en-US')})</div>
@@ -1002,7 +1452,13 @@ function openInvoiceDetailModal(invoiceId, justSaved = false) {
     </div>
   `;
 
-  const shareText = formatInvoiceShareText(inv, items, prodMap, party, state.data.settings);
+  // map compatible with backup.js (both string and original id keys)
+  const shareProdMap = new Map();
+  for (const p of state.rawData.products) {
+    shareProdMap.set(p.id, p);
+    shareProdMap.set(String(p.id), p);
+  }
+  const shareText = formatInvoiceShareText(inv, items, shareProdMap, party, state.data.settings);
 
   $('btn-share-inv-whatsapp').onclick = async () => {
     const res = await shareTextViaNativeOrWhatsApp(shareText, `فاتورة #${inv.invoice_number}`, !navigator.share);
@@ -1011,7 +1467,7 @@ function openInvoiceDetailModal(invoiceId, justSaved = false) {
 
   $('btn-share-inv-image').onclick = async () => {
     try {
-      const res = await shareOrDownloadInvoiceImage(inv, items, prodMap, party, state.data.settings);
+      const res = await shareOrDownloadInvoiceImage(inv, items, shareProdMap, party, state.data.settings);
       if (res.method === 'download') {
         showToast('تم حفظ صورة الفاتورة بنجاح! يمكنك إرسالها الآن عبر واتساب أو تلغرام', 'success');
       } else if (res.method === 'share') {
@@ -1054,7 +1510,11 @@ function openCancelInvoiceModal(invoiceId) {
 // ==================== الأصناف وحركة الصنف ====================
 function openProductModal(productId = null) {
   const isEdit = Boolean(productId);
-  const p = isEdit ? state.data.products.find((x) => x.id === Number(productId)) : null;
+  const p = isEdit ? state.rawData.products.find((x) => String(x.id) === String(productId)) : null;
+
+  const showBranchPicker = isCloudMode() && state.cloud.isOwner && state.branchFilter === 'all' && !isEdit;
+  $('prod-branch-group').classList.toggle('hidden', !showBranchPicker);
+  populateBranchSelectElement('prod-branch', p?.branchId || getEffectiveWriteBranch());
 
   $('prod-modal-title').textContent = isEdit ? 'تعديل بيانات الصنف' : 'إضافة صنف جديد للمخزن';
   $('prod-id').value = isEdit && p ? String(p.id) : '';
@@ -1071,7 +1531,7 @@ function openProductModal(productId = null) {
 }
 
 function openProductLedgerModal(productId) {
-  const prod = state.data.products.find((p) => p.id === Number(productId));
+  const prod = state.rawData.products.find((p) => String(p.id) === String(productId));
   if (!prod) return;
 
   $('ledger-prod-id').value = String(prod.id);
@@ -1083,10 +1543,10 @@ function openProductLedgerModal(productId) {
 }
 
 function renderProductLedger() {
-  const prodId = Number($('ledger-prod-id').value);
+  const prodId = $('ledger-prod-id').value;
   const start = $('ledger-start').value;
   const end = $('ledger-end').value;
-  const ledger = computeProductMovement(state.data, prodId, start, end);
+  const ledger = computeProductMovement(state.rawData, prodId, start, end);
 
   $('ledger-prev').textContent = String(ledger.previousBalance);
   $('ledger-in').textContent = String(ledger.totalIn);
@@ -1103,7 +1563,7 @@ function renderProductLedger() {
     .map((r) => {
       const isIn = r.qtyIn > 0;
       return `
-      <div class="simple-row" style="cursor:pointer;" data-view-invoice="${r.invoice_id}">
+      <div class="simple-row" style="cursor:pointer;" data-view-invoice="${escapeHtml(r.invoice_id)}">
         <div class="simple-row-info">
           <strong>${INVOICE_TYPE_LABEL[r.type]} #${r.invoice_number} — ${escapeHtml(r.partyName)}</strong>
           <small>${formatDateTimeAr(r.date)} • السعر: ${formatMoney(r.unitPrice, r.currency)}</small>
@@ -1121,10 +1581,15 @@ function renderProductLedger() {
 }
 
 // ==================== العملاء والتجار وكشف الحساب وسندات القبض/الدفع ====================
-function openPartyModal(defaultType = 'customer', editPartyId = null, onSavedCallback = null) {
+function openPartyModal(defaultType = 'customer', editPartyId = null, onSavedCallback = null, forcedBranch = null) {
   state.inlinePartyCallback = onSavedCallback;
   const isEdit = Boolean(editPartyId);
-  const p = isEdit ? state.data.parties.find((x) => x.id === Number(editPartyId)) : null;
+  const p = isEdit ? state.rawData.parties.find((x) => String(x.id) === String(editPartyId)) : null;
+
+  const showBranchPicker =
+    isCloudMode() && state.cloud.isOwner && state.branchFilter === 'all' && !isEdit && !forcedBranch;
+  $('party-branch-group').classList.toggle('hidden', !showBranchPicker);
+  populateBranchSelectElement('party-branch', forcedBranch || p?.branchId || getEffectiveWriteBranch());
 
   $('party-modal-title').textContent = isEdit
     ? 'تعديل البيانات'
@@ -1141,8 +1606,11 @@ function openPartyModal(defaultType = 'customer', editPartyId = null, onSavedCal
 }
 
 function openPartyStatementModal(partyId) {
-  const balances = computePartyBalances(state.data);
-  const entry = balances.get(Number(partyId));
+  const balances = computePartyBalances(state.rawData);
+  const entry =
+    balances.get(partyId) ||
+    balances.get(Number(partyId)) ||
+    Array.from(balances.values()).find((e) => String(e.party.id) === String(partyId));
   if (!entry) return;
 
   const p = entry.party;
@@ -1150,7 +1618,7 @@ function openPartyStatementModal(partyId) {
   const total = isSupplier ? entry.totalPurchases : entry.totalSales;
   const paid = isSupplier ? entry.totalPaidToSupplier : entry.totalPaidByCustomer;
   const rem = isSupplier ? entry.payable : entry.receivable;
-  const statement = getPartyStatement(state.data, p.id);
+  const statement = getPartyStatement(state.rawData, p.id);
 
   $('stmt-party-title').textContent = `كشف حساب: ${p.name}`;
 
@@ -1167,7 +1635,7 @@ function openPartyStatementModal(partyId) {
                 .filter(Boolean)
                 .join(' | ');
               return `
-              <div class="entity-card ${cancelled ? 'is-cancelled' : ''}" style="cursor:pointer;" data-view-invoice="${inv.id}">
+              <div class="entity-card ${cancelled ? 'is-cancelled' : ''}" style="cursor:pointer;" data-view-invoice="${escapeHtml(inv.id)}">
                 <div class="entity-top">
                   <div>
                     <strong class="entity-title">${INVOICE_TYPE_LABEL[inv.type]} #${inv.invoice_number}</strong>
@@ -1268,13 +1736,13 @@ function populatePaymentParties(direction, selectedId = null) {
     parties
       .map(
         (p) =>
-          `<option value="${p.id}" ${Number(selectedId) === p.id ? 'selected' : ''}>${escapeHtml(p.name)}</option>`
+          `<option value="${escapeHtml(p.id)}" ${String(selectedId || '') === String(p.id) ? 'selected' : ''}>${escapeHtml(p.name)}${isCloudMode() && state.branchFilter === 'all' ? ` (${escapeHtml(getBranchLabel(p.branchId))})` : ''}</option>`
       )
       .join('');
 }
 
 function updatePaymentDebtPreview() {
-  const partyId = Number($('pay-party').value);
+  const partyId = $('pay-party').value;
   const direction = $('pay-direction').value;
   const preview = $('pay-party-debt-preview');
 
@@ -1283,8 +1751,8 @@ function updatePaymentDebtPreview() {
     return;
   }
 
-  const balances = computePartyBalances(state.data);
-  const entry = balances.get(partyId);
+  const balances = computePartyBalances(state.rawData);
+  const entry = Array.from(balances.values()).find((e) => String(e.party.id) === String(partyId));
   if (!entry) {
     preview.classList.add('hidden');
     return;
@@ -1298,7 +1766,6 @@ function updatePaymentDebtPreview() {
     <span class="badge-syp" style="margin-top:5px;">${formatMoney(debt.SYP, 'SYP')}</span>
   `;
 
-  // اختيار عملة الدين تلقائياً بحسب العملة التي عليها دين فعلي
   if (debt.USD > 0 && debt.SYP <= 0) {
     $('pay-target-currency').value = 'USD';
   } else if (debt.SYP > 0 && debt.USD <= 0) {
@@ -1345,10 +1812,16 @@ function openPaperLedgerModal(period = 'daily') {
 function renderPaperLedgerContent() {
   const { start, end, label } = getDateRange(state.paperPeriod);
   const report = computeEconomicReport(state.data, start, end);
+  const hideProfit = shouldHideProfit();
+  const branchTag = isCloudMode()
+    ? state.branchFilter === 'all'
+      ? ' (جميع الفروع)'
+      : ` (${getBranchLabel(state.branchFilter)})`
+    : '';
 
   $('paper-ledger-content').innerHTML = `
     <div style="text-align:center; font-weight:800; color:var(--primary); font-size:0.9rem; margin-bottom:4px;">
-      📅 ${escapeHtml(label)}
+      📅 ${escapeHtml(label)}${escapeHtml(branchTag)}
     </div>
     <div class="paper-row">
       <span class="paper-num-title">1. المبيعات</span>
@@ -1378,17 +1851,21 @@ function renderPaperLedgerContent() {
         <span>علينا: <strong style="color:var(--red);">${formatMoney(report.totalPayables.USD, 'USD')} | ${formatMoney(report.totalPayables.SYP, 'SYP')}</strong></span>
       </div>
     </div>
-    <div class="paper-row">
-      <span class="paper-num-title">5. صافي الربح</span>
-      <div class="paper-vals">
-        <strong style="color:var(--primary); font-size:1.18rem;">${formatMoney(report.netProfit.USD, 'USD')}</strong>
-        <strong style="color:var(--primary); font-size:1.05rem;">${formatMoney(report.netProfit.SYP, 'SYP')}</strong>
-      </div>
-    </div>
+    ${
+      !hideProfit
+        ? `<div class="paper-row">
+            <span class="paper-num-title">5. صافي الربح</span>
+            <div class="paper-vals">
+              <strong style="color:var(--primary); font-size:1.18rem;">${formatMoney(report.netProfit.USD, 'USD')}</strong>
+              <strong style="color:var(--primary); font-size:1.05rem;">${formatMoney(report.netProfit.SYP, 'SYP')}</strong>
+            </div>
+          </div>`
+        : ''
+    }
   `;
 
   $('btn-share-paper-ledger').onclick = async () => {
-    const text = formatPaperLedgerText(report, label, state.data.settings);
+    const text = formatPaperLedgerText(report, `${label}${branchTag}`, state.data.settings);
     const res = await shareTextViaNativeOrWhatsApp(text, 'ملخص الدفتر الورقي');
     if (res.method === 'clipboard') showToast('تم نسخ ملخص الدفتر الورقي بنجاح', 'success');
   };
@@ -1397,18 +1874,17 @@ function renderPaperLedgerContent() {
 // ==================== نظام التذكيرات الذكي (يومي / أسبوعي / شهري) ====================
 function evaluateReminders() {
   const now = new Date();
-  const s = state.data.settings;
+  const s = state.localSnapshot?.settings || state.data.settings;
   const todayKey = getLocalDateKey(now);
   const currentMonthKey = getLocalMonthKey(now);
   const hour = now.getHours();
-  const dayOfWeek = now.getDay(); // 4 = الخميس
+  const dayOfWeek = now.getDay();
   const tomorrow = new Date(now);
   tomorrow.setDate(now.getDate() + 1);
   const isLastDayOfMonth = tomorrow.getDate() === 1;
 
   const reminders = [];
 
-  // 1. التذكير اليومي (بعد الساعة 9:00 مساءً - 21:00)
   if (hour >= 21 && s.last_daily_report_date !== todayKey) {
     reminders.push({
       id: `daily-${todayKey}`,
@@ -1418,7 +1894,6 @@ function evaluateReminders() {
     });
   }
 
-  // 2. التذكير الأسبوعي (كل يوم خميس بعد 9:00 مساءً أو عند مرور 7 أيام على آخر نسخ)
   const lastBackupDate = s.last_weekly_backup_date ? new Date(s.last_weekly_backup_date) : null;
   const lastBackupKey = lastBackupDate ? getLocalDateKey(lastBackupDate) : null;
   const daysSinceBackup = lastBackupDate
@@ -1441,7 +1916,6 @@ function evaluateReminders() {
     });
   }
 
-  // 3. التذكير الشهري (آخر يوم بالشهر أو بداية شهر جديد)
   const isMonthlyDue =
     (isLastDayOfMonth && s.last_monthly_report_date !== currentMonthKey) ||
     (s.last_monthly_report_date && s.last_monthly_report_date !== currentMonthKey);
@@ -1470,7 +1944,6 @@ function checkAndRenderReminders() {
 
   const dot = $('reminder-bell-dot');
   const container = $('reminder-banners');
-
   dot.classList.toggle('hidden', reminders.length === 0);
 
   if (reminders.length === 0) {
@@ -1509,11 +1982,10 @@ function checkAndRenderReminders() {
     })
     .join('');
 
-  // محاولة إرسال إشعار متصفح إذا سمح المستخدم (مرة واحدة لكل تذكير في الجلسة)
   if (
     'Notification' in window &&
     Notification.permission === 'granted' &&
-    state.data.settings.notifications_enabled
+    state.localSnapshot?.settings?.notifications_enabled
   ) {
     for (const rem of reminders) {
       if (!state.notifiedInSession.has(rem.id)) {
@@ -1526,7 +1998,7 @@ function checkAndRenderReminders() {
             lang: 'ar'
           });
         } catch {
-          // بعض متصفحات أندرويد تفضل ServiceWorkerRegistration.showNotification
+          // تجاهل
         }
       }
     }
@@ -1536,6 +2008,7 @@ function checkAndRenderReminders() {
 function openWeeklyGuideModal() {
   const { start, end, label } = getDateRange('weekly');
   const report = computeEconomicReport(state.data, start, end);
+  const hideProfit = shouldHideProfit();
 
   $('weekly-guide-summary').innerHTML = `
     <div style="font-weight:800; color:var(--primary); margin-bottom:5px;">${escapeHtml(label)}</div>
@@ -1544,7 +2017,11 @@ function openWeeklyGuideModal() {
     <div>3. المصاريف: <strong>${formatMoney(report.expenses.USD, 'USD')}</strong> | <strong>${formatMoney(report.expenses.SYP, 'SYP')}</strong></div>
     <div>4. الديون لنا: <strong>${formatMoney(report.totalReceivables.USD, 'USD')}</strong> | <strong>${formatMoney(report.totalReceivables.SYP, 'SYP')}</strong></div>
     <div>   الديون علينا: <strong>${formatMoney(report.totalPayables.USD, 'USD')}</strong> | <strong>${formatMoney(report.totalPayables.SYP, 'SYP')}</strong></div>
-    <div>5. صافي الربح: <strong style="color:var(--green);">${formatMoney(report.netProfit.USD, 'USD')}</strong> | <strong style="color:var(--green);">${formatMoney(report.netProfit.SYP, 'SYP')}</strong></div>
+    ${
+      !hideProfit
+        ? `<div>5. صافي الربح: <strong style="color:var(--green);">${formatMoney(report.netProfit.USD, 'USD')}</strong> | <strong style="color:var(--green);">${formatMoney(report.netProfit.SYP, 'SYP')}</strong></div>`
+        : ''
+    }
   `;
 
   openModal('modal-weekly-guide');
@@ -1553,7 +2030,7 @@ function openWeeklyGuideModal() {
 // ==================== النسخ الاحتياطي والاستعادة ====================
 async function handleExportBackup(preferShare = true) {
   try {
-    const res = await exportBackupJSON(state.data, preferShare);
+    const res = await exportBackupJSON(state.rawData, preferShare);
     if (res.method === 'cancelled') return;
 
     await saveSettings({ last_weekly_backup_date: res.exportedAt });
@@ -1595,12 +2072,10 @@ async function handleRestoreFileSelected(e) {
 
 // ==================== ربط جميع الأحداث ====================
 function bindEvents() {
-  // شريط التنقل السفلي
   document.querySelectorAll('.bottom-nav .nav-item').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
   });
 
-  // أزرار إغلاق النوافذ المنبثقة
   document.addEventListener('click', (e) => {
     const closeBtn = e.target.closest('[data-close-modal]');
     if (closeBtn) {
@@ -1608,7 +2083,14 @@ function bindEvents() {
       return;
     }
 
-    // أزرار الإجراءات السريعة العامة
+    // تبديل الفرع للمدير (من الشريط العلوي أو من بطاقة المقارنة)
+    const branchBtn = e.target.closest('[data-branch-filter]');
+    if (branchBtn && isCloudMode() && state.cloud.isOwner) {
+      state.branchFilter = branchBtn.dataset.branchFilter;
+      refreshData();
+      return;
+    }
+
     const actionBtn = e.target.closest('[data-action]');
     if (actionBtn) {
       const act = actionBtn.dataset.action;
@@ -1616,6 +2098,9 @@ function bindEvents() {
       else if (act === 'new-purchase') openInvoiceModal('purchase');
       else if (act === 'new-opening') openInvoiceModal('opening_balance');
       else if (act === 'new-expense') {
+        const showExpBranch = isCloudMode() && state.cloud.isOwner && state.branchFilter === 'all';
+        $('exp-branch-group').classList.toggle('hidden', !showExpBranch);
+        populateBranchSelectElement('exp-branch', getEffectiveWriteBranch());
         $('exp-title').value = '';
         $('exp-amount').value = '';
         $('exp-currency').value = 'SYP';
@@ -1626,7 +2111,6 @@ function bindEvents() {
       return;
     }
 
-    // القفز السريع من بطاقات الرئيسية
     const jumpEl = e.target.closest('[data-jump]');
     if (jumpEl) {
       const [tab, sub] = jumpEl.dataset.jump.split(':');
@@ -1646,7 +2130,6 @@ function bindEvents() {
       return;
     }
 
-    // أزرار الفواتير
     const viewInv = e.target.closest('[data-view-invoice]');
     if (viewInv) {
       openInvoiceDetailModal(viewInv.dataset.viewInvoice);
@@ -1663,7 +2146,6 @@ function bindEvents() {
       return;
     }
 
-    // أزرار الأصناف
     const ledgerBtn = e.target.closest('[data-open-ledger]');
     if (ledgerBtn) {
       openProductLedgerModal(ledgerBtn.dataset.openLedger);
@@ -1681,10 +2163,9 @@ function bindEvents() {
       return;
     }
 
-    // أزرار العملاء والتجار
     const quickPay = e.target.closest('[data-quick-pay]');
     if (quickPay) {
-      openPaymentModal(quickPay.dataset.payDir, Number(quickPay.dataset.quickPay));
+      openPaymentModal(quickPay.dataset.payDir, quickPay.dataset.quickPay);
       return;
     }
     const partyStmt = e.target.closest('[data-party-stmt]');
@@ -1698,19 +2179,20 @@ function bindEvents() {
       return;
     }
 
-    // حذف مصروف
     const delExp = e.target.closest('[data-del-expense]');
     if (delExp) {
       if (confirm('هل تريد حذف هذا المصروف؟')) {
-        deleteExpense(delExp.dataset.delExpense).then(() => {
+        const op = isCloudMode()
+          ? cloudDeleteExpense(delExp.dataset.delExpense)
+          : deleteExpense(delExp.dataset.delExpense);
+        op.then(() => {
           showToast('تم حذف المصروف', 'info');
           refreshData();
-        });
+        }).catch((err) => showToast(err.message || 'تعذر حذف المصروف', 'error'));
       }
       return;
     }
 
-    // أزرار التذكيرات الذكية
     const remBtn = e.target.closest('[data-rem-action]');
     if (remBtn) {
       const act = remBtn.dataset.remAction;
@@ -1810,7 +2292,17 @@ function bindEvents() {
     openPaymentModal(state.partiesSubtab === 'suppliers' ? 'out' : 'in');
   });
 
-  // نموذج الفاتورة
+  // نموذج الفاتورة (تحديث القوائم عند تبديل الفرع للمدير)
+  $('inv-branch').addEventListener('change', () => {
+    const bId = $('inv-branch').value;
+    const type = $('inv-type').value;
+    if (type !== 'opening_balance') {
+      populateInvoicePartySelect(type, null, bId);
+    }
+    $('inv-items-container').innerHTML = '';
+    addInvoiceItemRow(null, bId);
+  });
+
   $('btn-add-inv-row').addEventListener('click', () => addInvoiceItemRow());
   $('inv-currency').addEventListener('change', () => recalcInvoiceFormTotals(false));
   $('inv-paid').addEventListener('input', () => recalcInvoiceFormTotals(false));
@@ -1821,9 +2313,15 @@ function bindEvents() {
   });
   $('btn-inline-add-party').addEventListener('click', () => {
     const type = $('inv-type').value === 'purchase' ? 'supplier' : 'customer';
-    openPartyModal(type, null, (newId) => {
-      populateInvoicePartySelect($('inv-type').value, newId);
-    });
+    const bId = getEffectiveWriteBranch('inv-branch');
+    openPartyModal(
+      type,
+      null,
+      (newId) => {
+        populateInvoicePartySelect($('inv-type').value, newId, bId);
+      },
+      bId
+    );
   });
   $('invoice-form').addEventListener('submit', handleInvoiceSubmit);
 
@@ -1831,7 +2329,10 @@ function bindEvents() {
   $('cancel-invoice-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      await cancelInvoice($('cancel-inv-id').value, $('cancel-reason').value);
+      const id = $('cancel-inv-id').value;
+      const reason = $('cancel-reason').value;
+      if (isCloudMode()) await cloudCancelInvoice(id, reason);
+      else await cancelInvoice(id, reason);
       closeModal('modal-cancel-invoice');
       showToast('تم إلغاء الفاتورة وإعادة ضبط المخزون والرصيد بنجاح', 'success');
       await refreshData();
@@ -1844,20 +2345,22 @@ function bindEvents() {
   $('product-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      const id = $('prod-id').value ? Number($('prod-id').value) : null;
+      const id = $('prod-id').value || null;
       const initialStock = id ? 0 : Number($('prod-initial-stock').value) || 0;
-      await saveProduct(
-        {
-          id,
-          name: $('prod-name').value,
-          model: $('prod-model').value,
-          category: $('prod-category').value,
-          currency: $('prod-currency').value,
-          default_buy_price: $('prod-buy-price').value,
-          default_sell_price: $('prod-sell-price').value
-        },
-        initialStock
-      );
+      const prodPayload = {
+        id: id ? (isCloudMode() ? id : Number(id)) : null,
+        name: $('prod-name').value,
+        model: $('prod-model').value,
+        category: $('prod-category').value,
+        currency: $('prod-currency').value,
+        default_buy_price: $('prod-buy-price').value,
+        default_sell_price: $('prod-sell-price').value
+      };
+      if (isCloudMode()) {
+        await cloudSaveProduct(prodPayload, getEffectiveWriteBranch('prod-branch'), initialStock);
+      } else {
+        await saveProduct(prodPayload, initialStock);
+      }
       closeModal('modal-product-form');
       showToast(id ? 'تم تعديل الصنف بنجاح' : 'تمت إضافة الصنف للمخزن بنجاح', 'success');
       await refreshData();
@@ -1870,14 +2373,17 @@ function bindEvents() {
   $('party-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      const id = $('party-id').value ? Number($('party-id').value) : null;
-      const savedId = await saveParty({
-        id,
+      const id = $('party-id').value || null;
+      const partyPayload = {
+        id: id ? (isCloudMode() ? id : Number(id)) : null,
         type: $('party-type').value,
         name: $('party-name').value,
         phone: $('party-phone').value,
         notes: $('party-notes').value
-      });
+      };
+      const savedId = isCloudMode()
+        ? await cloudSaveParty(partyPayload, getEffectiveWriteBranch('party-branch'))
+        : await saveParty(partyPayload);
       const cb = state.inlinePartyCallback;
       state.inlinePartyCallback = null;
       closeModal('modal-party-form');
@@ -1905,8 +2411,10 @@ function bindEvents() {
   $('payment-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      await addPayment({
-        party_id: Number($('pay-party').value),
+      const rawPartyId = $('pay-party').value;
+      const partyObj = state.rawData.parties.find((p) => String(p.id) === String(rawPartyId));
+      const payPayload = {
+        party_id: isCloudMode() ? String(rawPartyId) : Number(rawPartyId),
         direction: $('pay-direction').value,
         target_debt_currency: $('pay-target-currency').value,
         currency: $('pay-actual-currency').value,
@@ -1914,7 +2422,12 @@ function bindEvents() {
         exchange_rate: Number($('pay-exchange-rate').value) || state.data.settings.default_exchange_rate,
         payment_date: $('pay-date').value ? new Date($('pay-date').value).toISOString() : new Date().toISOString(),
         notes: $('pay-notes').value
-      });
+      };
+      if (isCloudMode()) {
+        await cloudAddPayment(payPayload, partyObj?.branchId || getEffectiveWriteBranch());
+      } else {
+        await addPayment(payPayload);
+      }
       closeModal('modal-payment-form');
       showToast('تم تسجيل السند وتحديث الرصيد بنجاح ✅', 'success');
       await refreshData();
@@ -1927,13 +2440,18 @@ function bindEvents() {
   $('expense-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     try {
-      await saveExpense({
+      const expPayload = {
         title: $('exp-title').value,
         amount: Number($('exp-amount').value),
         currency: $('exp-currency').value,
         expense_date: $('exp-date').value ? new Date($('exp-date').value).toISOString() : new Date().toISOString(),
         notes: $('exp-notes').value
-      });
+      };
+      if (isCloudMode()) {
+        await cloudSaveExpense(expPayload, getEffectiveWriteBranch('exp-branch'));
+      } else {
+        await saveExpense(expPayload);
+      }
       closeModal('modal-expense-form');
       showToast('تم تسجيل المصروف بنجاح', 'success');
       await refreshData();
@@ -1972,7 +2490,7 @@ function bindEvents() {
       state.pendingRestore = null;
       closeModal('modal-restore-preview');
       await refreshData();
-      showToast('تمت استعادة النسخة الاحتياطية بالكامل بنجاح ✅', 'success', 4000);
+      showToast('تمت استعادة النسخة الاحتياطية محلياً بنجاح ✅', 'success', 4000);
     } catch (err) {
       showToast(err.message || 'فشل استعادة البيانات', 'error');
     }
@@ -1980,12 +2498,21 @@ function bindEvents() {
 
   $('settings-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    await saveSettings({
+    const newSettings = {
       shop_name: $('set-shop-name').value.trim() || 'محل كهربائيات - وكيل الحافظ',
       shop_phone: $('set-shop-phone').value.trim(),
       default_exchange_rate: Number($('set-exchange-rate').value) || 14500,
       low_stock_threshold: Math.max(0, Number($('set-low-stock').value) || 0)
-    });
+    };
+    await saveSettings(newSettings);
+    if (isCloudMode() && state.cloud.isOwner) {
+      await updateShopSettingsCloud({
+        shopName: newSettings.shop_name,
+        shopPhone: newSettings.shop_phone,
+        defaultExchangeRate: newSettings.default_exchange_rate,
+        lowStockThreshold: newSettings.low_stock_threshold
+      });
+    }
     await refreshData();
     showToast('تم حفظ إعدادات المحل بنجاح', 'success');
   });
@@ -2032,7 +2559,6 @@ function bindEvents() {
     showToast('تم تثبيت التطبيق بنجاح على هاتفك! 🎉', 'success');
   });
 
-  // حالة الاتصال بالإنترنت وإعادة فحص التذكيرات عند العودة للتطبيق
   window.addEventListener('online', updateOnlineStatus);
   window.addEventListener('offline', updateOnlineStatus);
   document.addEventListener('visibilitychange', () => {
@@ -2065,7 +2591,6 @@ async function init() {
     await openDB();
     bindEvents();
 
-    // تهيئة التواريخ الافتراضية للفترة المخصصة
     const today = getLocalDateKey();
     const firstOfMonth = `${today.slice(0, 8)}01`;
     state.customStart = firstOfMonth;
@@ -2076,7 +2601,11 @@ async function init() {
     await refreshData();
     registerServiceWorker();
 
-    // فحص دوري للتذكيرات كل 5 دقائق طالما التطبيق مفتوح
+    // تهيئة المزامنة السحابية في الخلفية بدون تعطيل العمل الأوفلاين
+    initCloudSync(() => {
+      refreshData();
+    });
+
     setInterval(checkAndRenderReminders, 5 * 60 * 1000);
   } catch (err) {
     console.error(err);

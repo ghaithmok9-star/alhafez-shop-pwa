@@ -1,26 +1,27 @@
 /**
  * service-worker.js
- * التخزين المؤقت للعمل دون إنترنت بالكامل (Offline-First PWA)
- * متوافق مع GitHub Pages (يستخدم مسارات نسبية بالكامل)
+ * التخزين المؤقت للعمل دون إنترنت بالكامل (Offline-First PWA + Firebase SDK Cache)
+ * متوافق مع GitHub Pages و Cloud Run (يستخدم مسارات نسبية بالكامل)
  */
 
-const CACHE_NAME = 'alhafez-shop-pwa-v2';
+const CACHE_NAME = 'alhafez-shop-pwa-v3';
 
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.json',
+  './firebase-applet-config.json',
   './css/style.css',
   './js/db.js',
   './js/reports.js',
   './js/backup.js',
+  './js/cloud.js',
   './js/app.js',
   './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png'
 ];
 
-// تثبيت الـ Service Worker وتخزين ملفات التطبيق الأساسية محلياً
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL))
@@ -28,7 +29,6 @@ self.addEventListener('install', (event) => {
   self.skipWaiting();
 });
 
-// تفعيل النسخة الجديدة وحذف الكاش القديم
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
@@ -42,15 +42,18 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
-// استراتيجية Cache-First لملفات التطبيق والخطوط لتشغيل فوري 100% بدون إنترنت
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
 
-  // تخزين خطوط Google Fonts (Cairo) تلقائياً عند أول تحميل لتعمل لاحقاً بدون إنترنت
-  if (url.origin === 'https://fonts.googleapis.com' || url.origin === 'https://fonts.gstatic.com') {
+  // تخزين خطوط Google Fonts ومكتبات Firebase SDK الرسمية لتعمل لاحقاً بدون إنترنت
+  if (
+    url.origin === 'https://fonts.googleapis.com' ||
+    url.origin === 'https://fonts.gstatic.com' ||
+    url.origin === 'https://www.gstatic.com'
+  ) {
     event.respondWith(
       caches.match(req).then((cached) => {
         if (cached) return cached;

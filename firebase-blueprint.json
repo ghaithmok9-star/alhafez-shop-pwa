@@ -1,0 +1,259 @@
+{
+  "entities": {
+    "Shop": {
+      "title": "Shop",
+      "description": "Main shop workspace owned by the shop owner, linking Branch 1 and Branch 2 via verified Google emails.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the shop owner (immutable)",
+          "maxLength": 128
+        },
+        "ownerEmail": {
+          "type": "string",
+          "description": "Verified email of the shop owner (immutable)",
+          "maxLength": 320
+        },
+        "shopName": {
+          "type": "string",
+          "description": "Display name of the shop",
+          "maxLength": 120
+        },
+        "shopPhone": {
+          "type": "string",
+          "description": "Optional shop phone for warranty receipts",
+          "maxLength": 40
+        },
+        "branch1Name": {
+          "type": "string",
+          "description": "Display name of Branch 1",
+          "maxLength": 80
+        },
+        "branch2Name": {
+          "type": "string",
+          "description": "Display name of Branch 2",
+          "maxLength": 80
+        },
+        "branch1Email": {
+          "type": "string",
+          "description": "Optional verified Gmail address of Branch 1 staff (empty string if unassigned)",
+          "maxLength": 320
+        },
+        "branch2Email": {
+          "type": "string",
+          "description": "Optional verified Gmail address of Branch 2 staff (empty string if unassigned)",
+          "maxLength": 320
+        },
+        "memberEmails": {
+          "type": "array",
+          "description": "Deduplicated list of non-empty branch staff emails used for staff lookup queries",
+          "maxItems": 2
+        },
+        "hideProfitForStaff": {
+          "type": "boolean",
+          "description": "When true, hides net/gross profit cards from branch staff phones"
+        },
+        "defaultExchangeRate": {
+          "type": "number",
+          "description": "Default SYP per 1 USD exchange rate"
+        },
+        "lowStockThreshold": {
+          "type": "number",
+          "description": "Low stock alert threshold"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "ISO creation timestamp (immutable)",
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO last-update timestamp",
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "ownerId",
+        "ownerEmail",
+        "shopName",
+        "shopPhone",
+        "branch1Name",
+        "branch2Name",
+        "branch1Email",
+        "branch2Email",
+        "memberEmails",
+        "hideProfitForStaff",
+        "defaultExchangeRate",
+        "lowStockThreshold",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Appliance/inventory item scoped to a specific branch.",
+      "type": "object",
+      "properties": {
+        "branchId": {
+          "type": "string",
+          "description": "branch_1 or branch_2 (immutable)",
+          "pattern": "^branch_[12]$"
+        },
+        "name": { "type": "string", "maxLength": 160 },
+        "model": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "maxLength": 60 },
+        "default_buy_price": { "type": "number" },
+        "default_sell_price": { "type": "number" },
+        "currency": { "type": "string", "pattern": "^(USD|SYP)$" },
+        "current_stock": { "type": "number" },
+        "created_at": { "type": "string", "maxLength": 40 },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": [
+        "branchId",
+        "name",
+        "model",
+        "category",
+        "default_buy_price",
+        "default_sell_price",
+        "currency",
+        "current_stock",
+        "created_at",
+        "createdBy"
+      ]
+    },
+    "Party": {
+      "title": "Party",
+      "description": "Customer or supplier account scoped to a branch.",
+      "type": "object",
+      "properties": {
+        "branchId": { "type": "string", "pattern": "^branch_[12]$" },
+        "name": { "type": "string", "maxLength": 140 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "type": { "type": "string", "pattern": "^(customer|supplier)$" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "created_at": { "type": "string", "maxLength": 40 },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["branchId", "name", "phone", "type", "notes", "created_at", "createdBy"]
+    },
+    "Invoice": {
+      "title": "Invoice",
+      "description": "Sale, purchase, or opening-balance invoice with embedded items array. Never hard-deleted.",
+      "type": "object",
+      "properties": {
+        "branchId": { "type": "string", "pattern": "^branch_[12]$" },
+        "invoice_number": { "type": "number" },
+        "type": { "type": "string", "pattern": "^(sale|purchase|opening_balance)$" },
+        "party_id": { "type": "string", "maxLength": 128 },
+        "invoice_date": { "type": "string", "maxLength": 40 },
+        "currency": { "type": "string", "pattern": "^(USD|SYP)$" },
+        "exchange_rate": { "type": "number" },
+        "total_amount": { "type": "number" },
+        "paid_amount": { "type": "number" },
+        "remaining_amount": { "type": "number" },
+        "status": { "type": "string", "pattern": "^(active|cancelled)$" },
+        "notes": { "type": "string", "maxLength": 500 },
+        "items": { "type": "array", "maxItems": 20 },
+        "updated_at": { "type": "string", "maxLength": 40 },
+        "cancelled_at": { "type": "string", "maxLength": 40 },
+        "cancel_reason": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdByEmail": { "type": "string", "maxLength": 320 }
+      },
+      "required": [
+        "branchId",
+        "invoice_number",
+        "type",
+        "party_id",
+        "invoice_date",
+        "currency",
+        "exchange_rate",
+        "total_amount",
+        "paid_amount",
+        "remaining_amount",
+        "status",
+        "notes",
+        "items",
+        "updated_at",
+        "cancelled_at",
+        "cancel_reason",
+        "createdBy",
+        "createdByEmail"
+      ]
+    },
+    "Payment": {
+      "title": "Payment",
+      "description": "Debt receipt or supplier payment voucher supporting cross-currency settlement.",
+      "type": "object",
+      "properties": {
+        "branchId": { "type": "string", "pattern": "^branch_[12]$" },
+        "party_id": { "type": "string", "maxLength": 128 },
+        "direction": { "type": "string", "pattern": "^(in|out)$" },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "pattern": "^(USD|SYP)$" },
+        "target_debt_currency": { "type": "string", "pattern": "^(USD|SYP)$" },
+        "exchange_rate": { "type": "number" },
+        "converted_amount": { "type": "number" },
+        "payment_date": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": [
+        "branchId",
+        "party_id",
+        "direction",
+        "amount",
+        "currency",
+        "target_debt_currency",
+        "exchange_rate",
+        "converted_amount",
+        "payment_date",
+        "notes",
+        "createdBy"
+      ]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "Daily shop expense scoped to a branch.",
+      "type": "object",
+      "properties": {
+        "branchId": { "type": "string", "pattern": "^branch_[12]$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "amount": { "type": "number" },
+        "currency": { "type": "string", "pattern": "^(USD|SYP)$" },
+        "expense_date": { "type": "string", "maxLength": 40 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["branchId", "title", "amount", "currency", "expense_date", "notes", "createdBy"]
+    }
+  },
+  "firestore": {
+    "/shops/{shopId}": {
+      "schema": "Shop",
+      "description": "Shop workspace document owned by shop owner and readable by authorized branch staff"
+    },
+    "/shops/{shopId}/products/{productId}": {
+      "schema": "Product",
+      "description": "Branch-scoped inventory catalog"
+    },
+    "/shops/{shopId}/parties/{partyId}": {
+      "schema": "Party",
+      "description": "Branch-scoped customers and suppliers"
+    },
+    "/shops/{shopId}/invoices/{invoiceId}": {
+      "schema": "Invoice",
+      "description": "Branch-scoped invoices (active or cancelled; hard delete forbidden)"
+    },
+    "/shops/{shopId}/payments/{paymentId}": {
+      "schema": "Payment",
+      "description": "Branch-scoped debt receipts and supplier payments"
+    },
+    "/shops/{shopId}/expenses/{expenseId}": {
+      "schema": "Expense",
+      "description": "Branch-scoped daily expenses"
+    }
+  }
+}

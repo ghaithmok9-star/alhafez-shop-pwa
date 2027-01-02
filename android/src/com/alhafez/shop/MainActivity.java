@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -33,12 +34,14 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * النشاط الرئيسي لتطبيق محل كهربائيات - وكيل الحافظ (Offline Android APK)
- * يخدم ملفات التطبيق محلياً عبر https://alhafez.local/ لضمان عمل ES Modules و IndexedDB
- * بالكامل بدون إنترنت، مع جسر أصلي لمشاركة الفواتير والنسخ الاحتياطي عبر واتساب وتلغرام.
+ * النشاط الرئيسي لتطبيق محل كهربائيات - وكيل الحافظ (v2.0.0 - Multi-Branch Cloud + Offline)
+ * يفتح التطبيق عبر Chrome Custom Tab بترويسة زرقاء ملكية ليعمل تسجيل دخول Google والمزامنة
+ * السحابية بين الفرعين ووضع الأوفلاين ومشاركة واتساب بسلاسة تامة (بدون قيود WebView OAuth)،
+ * مع بديل احتياطي مدمج يعمل عبر WebView محلي في حال عدم توفر متصفح Chrome.
  */
 public class MainActivity extends Activity {
 
+    private static final String LIVE_PWA_URL = "https://ghaithmok9-star.github.io/alhafez-shop-pwa/";
     private static final String VIRTUAL_HOST = "alhafez.local";
     private static final String START_URL = "https://" + VIRTUAL_HOST + "/index.html";
     private static final int REQ_FILE_CHOOSER = 1001;
@@ -46,16 +49,78 @@ public class MainActivity extends Activity {
     private WebView webView;
     private ValueCallback<Uri[]> filePathCallback;
     private long lastBackPressed = 0L;
+    private boolean launchedCustomTab = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        // لون شريط الحالة الأزرق الملكي المطابق لترويسة التطبيق
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             getWindow().setStatusBarColor(Color.parseColor("#0D47A1"));
         }
 
+        // استخدام Chrome Custom Tab عند توفر Chrome لدعم تسجيل دخول Google والمزامنة السحابية بين الفرعين
+        if (tryLaunchChromeCustomTab()) {
+            launchedCustomTab = true;
+            return;
+        }
+
+        // بديل احتياطي كامل أوفلاين عبر WebView محلي في حال عدم وجود Chrome
+        setupOfflineWebView();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (launchedCustomTab) {
+            // بعد العودة من Custom Tab نغلق الشاشة الوسيطة بسلاسة
+            finish();
+        }
+    }
+
+    private boolean tryLaunchChromeCustomTab() {
+        String chromePkg = findInstalledChromePackage();
+        if (chromePkg == null) return false;
+
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(LIVE_PWA_URL));
+            intent.setPackage(chromePkg);
+
+            // تفعيل وضع Custom Tabs بدون مكتبات AndroidX خارجية
+            Bundle extras = new Bundle();
+            extras.putBinder("android.support.customtabs.extra.SESSION", null);
+            intent.putExtras(extras);
+            intent.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", Color.parseColor("#0D47A1"));
+            intent.putExtra("android.support.customtabs.extra.ENABLE_URLBAR_HIDING", true);
+            intent.putExtra("android.support.customtabs.extra.TITLE_VISIBILITY", 1);
+            intent.putExtra("android.support.customtabs.extra.SHARE_MENU_ITEM", false);
+
+            startActivity(intent);
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private String findInstalledChromePackage() {
+        PackageManager pm = getPackageManager();
+        String[] candidates = new String[]{
+                "com.android.chrome",
+                "com.chrome.beta",
+                "com.chrome.dev",
+                "com.sec.android.app.sbrowser"
+        };
+        for (String pkg : candidates) {
+            try {
+                pm.getPackageInfo(pkg, 0);
+                return pkg;
+            } catch (Exception ignored) {
+            }
+        }
+        return null;
+    }
+
+    private void setupOfflineWebView() {
         webView = new WebView(this);
         webView.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         setContentView(webView);
@@ -219,7 +284,10 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        // إغلاق النافذة المنبثقة المفتوحة أولاً إن وُجدت
+        if (webView == null) {
+            super.onBackPressed();
+            return;
+        }
         webView.evaluateJavascript(
                 "(function(){var m=document.querySelector('.modal:not(.hidden)');if(m){m.classList.add('hidden');document.body.style.overflow='';return 'closed';}return 'none';})()",
                 value -> {
@@ -237,9 +305,6 @@ public class MainActivity extends Activity {
         );
     }
 
-    /**
-     * الجسر البرمجي بين JavaScript ونظام أندرويد للمشاركة وحفظ النسخ الاحتياطية
-     */
     public class AndroidBridge {
 
         @JavascriptInterface

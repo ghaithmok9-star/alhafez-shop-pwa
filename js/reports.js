@@ -117,13 +117,35 @@ function isWithinRange(isoDate, start, end) {
 }
 
 /**
+ * تصفية كامل بيانات المحل حسب الفرع (all | branch_1 | branch_2)
+ */
+export function filterDataByBranch(data, branchFilter = 'all') {
+  if (!data || !branchFilter || branchFilter === 'all') return data;
+  const matches = (rec) => (rec.branchId || 'branch_1') === branchFilter;
+
+  const invoices = (data.invoices || []).filter(matches);
+  const invIds = new Set(invoices.map((i) => String(i.id)));
+
+  return {
+    products: (data.products || []).filter(matches),
+    parties: (data.parties || []).filter(matches),
+    invoices,
+    invoice_items: (data.invoice_items || []).filter((it) => invIds.has(String(it.invoice_id))),
+    payments: (data.payments || []).filter(matches),
+    expenses: (data.expenses || []).filter(matches),
+    settings: data.settings
+  };
+}
+
+/**
  * حساب أرصدة وديون جميع العملاء والتجار مفصولة بدقة بين USD و SYP
  */
 export function computePartyBalances(data) {
   const map = new Map();
+  const byStrId = new Map();
 
   for (const party of data.parties) {
-    map.set(party.id, {
+    const entry = {
       party,
       totalSales: { USD: 0, SYP: 0 },
       totalPurchases: { USD: 0, SYP: 0 },
@@ -138,12 +160,14 @@ export function computePartyBalances(data) {
       totalPaidToSupplier: { USD: 0, SYP: 0 },
       totalPaidByCustomer: { USD: 0, SYP: 0 },
       invoiceCount: 0
-    });
+    };
+    map.set(party.id, entry);
+    byStrId.set(String(party.id), entry);
   }
 
   for (const inv of data.invoices) {
     if (inv.status !== 'active' || !inv.party_id) continue;
-    const entry = map.get(inv.party_id);
+    const entry = map.get(inv.party_id) || byStrId.get(String(inv.party_id));
     if (!entry) continue;
     const cur = inv.currency === 'SYP' ? 'SYP' : 'USD';
     entry.invoiceCount += 1;
@@ -158,7 +182,7 @@ export function computePartyBalances(data) {
   }
 
   for (const pay of data.payments) {
-    const entry = map.get(pay.party_id);
+    const entry = map.get(pay.party_id) || byStrId.get(String(pay.party_id));
     if (!entry) continue;
     const actualCur = pay.currency === 'SYP' ? 'SYP' : 'USD';
     const targetCur = pay.target_debt_currency === 'SYP' ? 'SYP' : 'USD';
@@ -363,9 +387,9 @@ export function computeEconomicReport(data, start, end) {
  * الرصيد السابق + الداخل - الخارج = المتبقي الحالي
  */
 export function computeProductMovement(data, productId, startDateStr = '', endDateStr = '') {
-  const pid = Number(productId);
-  const invoiceMap = new Map(data.invoices.map((inv) => [inv.id, inv]));
-  const partyMap = new Map(data.parties.map((p) => [p.id, p]));
+  const pid = String(productId);
+  const invoiceMap = new Map(data.invoices.map((inv) => [String(inv.id), inv]));
+  const partyMap = new Map(data.parties.map((p) => [String(p.id), p]));
 
   const startTs = startDateStr ? new Date(`${startDateStr}T00:00:00`).getTime() : null;
   const endTs = endDateStr ? new Date(`${endDateStr}T23:59:59.999`).getTime() : null;
@@ -373,13 +397,13 @@ export function computeProductMovement(data, productId, startDateStr = '', endDa
   // جمع جميع الحركات الفعالة لهذا الصنف ومرتبة زمنياً من الأقدم للأحدث
   const allMovements = [];
   for (const item of data.invoice_items) {
-    if (Number(item.product_id) !== pid) continue;
-    const inv = invoiceMap.get(item.invoice_id);
+    if (String(item.product_id) !== pid) continue;
+    const inv = invoiceMap.get(String(item.invoice_id));
     if (!inv || inv.status !== 'active') continue;
 
     const qty = Number(item.quantity) || 0;
     const isIn = inv.type === 'purchase' || inv.type === 'opening_balance';
-    const party = inv.party_id ? partyMap.get(inv.party_id) : null;
+    const party = inv.party_id ? partyMap.get(String(inv.party_id)) : null;
 
     allMovements.push({
       date: inv.invoice_date,
@@ -403,7 +427,7 @@ export function computeProductMovement(data, productId, startDateStr = '', endDa
     });
   }
 
-  allMovements.sort((a, b) => a.ts - b.ts || a.invoice_id - b.invoice_id);
+  allMovements.sort((a, b) => a.ts - b.ts || String(a.invoice_id).localeCompare(String(b.invoice_id)));
 
   let previousBalance = 0;
   let totalIn = 0;
@@ -444,21 +468,22 @@ export function computeProductMovement(data, productId, startDateStr = '', endDa
  * كشف حساب مفصل لزبون أو تاجر (الفواتير + سندات القبض/الدفع)
  */
 export function getPartyStatement(data, partyId) {
-  const pid = Number(partyId);
+  const pid = String(partyId);
   const itemsByInv = new Map();
   for (const it of data.invoice_items) {
-    if (!itemsByInv.has(it.invoice_id)) itemsByInv.set(it.invoice_id, []);
-    itemsByInv.get(it.invoice_id).push(it);
+    const k = String(it.invoice_id);
+    if (!itemsByInv.has(k)) itemsByInv.set(k, []);
+    itemsByInv.get(k).push(it);
   }
-  const prodMap = new Map(data.products.map((p) => [p.id, p]));
+  const prodMap = new Map(data.products.map((p) => [String(p.id), p]));
 
   const entries = [];
 
   for (const inv of data.invoices) {
-    if (Number(inv.party_id) !== pid) continue;
-    const invItems = (itemsByInv.get(inv.id) || []).map((it) => ({
+    if (String(inv.party_id || '') !== pid) continue;
+    const invItems = (itemsByInv.get(String(inv.id)) || []).map((it) => ({
       ...it,
-      productName: prodMap.get(it.product_id)?.name || 'صنف محذوف'
+      productName: prodMap.get(String(it.product_id))?.name || 'صنف محذوف'
     }));
     entries.push({
       kind: 'invoice',
@@ -470,7 +495,7 @@ export function getPartyStatement(data, partyId) {
   }
 
   for (const pay of data.payments) {
-    if (Number(pay.party_id) !== pid) continue;
+    if (String(pay.party_id || '') !== pid) continue;
     entries.push({
       kind: 'payment',
       date: pay.payment_date,

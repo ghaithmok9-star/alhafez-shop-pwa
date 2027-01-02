@@ -1,0 +1,484 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// 1. Collection /shops/{shopId} (ID == ownerId):
+//    ownerId: string (immutable, == request.auth.uid on create)
+//    ownerEmail: string (valid lowercase email, immutable)
+//    shopName: string (1..120), shopPhone: string (0..40)
+//    branch1Name: string (1..80), branch2Name: string (1..80)
+//    branch1Email: string ('' or valid lowercase email <= 320)
+//    branch2Email: string ('' or valid lowercase email <= 320)
+//    memberEmails: list<string> (0..2 unique lowercase emails matching non-empty branch1Email/branch2Email)
+//    hideProfitForStaff: bool, defaultExchangeRate: number (> 0), lowStockThreshold: number (>= 0)
+//    createdAt: string (immutable, <= 40), updatedAt: string (<= 40)
+// 2. Subcollection /shops/{shopId}/products/{productId}:
+//    branchId: 'branch_1'|'branch_2' (immutable), name: string (1..160), model: string (<= 80),
+//    category: string (1..60), default_buy_price: number (>= 0), default_sell_price: number (>= 0),
+//    currency: 'USD'|'SYP', current_stock: number, created_at: string (immutable, <= 40),
+//    createdBy: string (immutable, == request.auth.uid on create)
+// 3. Subcollection /shops/{shopId}/parties/{partyId}:
+//    branchId: 'branch_1'|'branch_2' (immutable), name: string (1..140), phone: string (<= 40),
+//    type: 'customer'|'supplier', notes: string (<= 500), created_at: string (immutable, <= 40),
+//    createdBy: string (immutable)
+// 4. Subcollection /shops/{shopId}/invoices/{invoiceId}:
+//    branchId: 'branch_1'|'branch_2' (immutable), invoice_number: number (> 0, immutable),
+//    type: 'sale'|'purchase'|'opening_balance' (immutable),
+//    party_id: string ('' or existing same-branch partyId <= 128),
+//    invoice_date: string (10..40), currency: 'USD'|'SYP', exchange_rate: number (> 0),
+//    total_amount: number (>= 0), paid_amount: number (>= 0), remaining_amount: number (>= 0),
+//    status: 'active'|'cancelled' (create must be 'active'; cancellation locks all fields except status/cancelled_at/cancel_reason; once cancelled, immutable forever),
+//    notes: string (<= 500), items: list<InvoiceItem> (1..20, every element strictly validated),
+//    updated_at: string (<= 40), cancelled_at: string (<= 40), cancel_reason: string (<= 300),
+//    createdBy: string (immutable), createdByEmail: string (immutable lowercase email <= 320)
+// 5. Subcollection /shops/{shopId}/payments/{paymentId}:
+//    branchId: 'branch_1'|'branch_2' (immutable), party_id: string (existing same-branch partyId, immutable),
+//    direction: 'in'|'out', amount: number (> 0), currency: 'USD'|'SYP',
+//    target_debt_currency: 'USD'|'SYP', exchange_rate: number (> 0), converted_amount: number (>= 0),
+//    payment_date: string (10..40), notes: string (<= 500), createdBy: string (immutable)
+// 6. Subcollection /shops/{shopId}/expenses/{expenseId}:
+//    branchId: 'branch_1'|'branch_2' (immutable), title: string (1..200), amount: number (> 0),
+//    currency: 'USD'|'SYP', expense_date: string (10..40), notes: string (<= 500),
+//    createdBy: string (immutable)
+//
+// Access Matrix:
+// - /shops/{shopId}:
+//     get: authenticated self-check (shopId == uid) OR owner OR verified staff in memberEmails
+//     list: owner (ownerId == uid) OR verified staff in memberEmails
+//     create: verified authenticated owner (shopId == uid && ownerId == uid && ownerEmail == auth email)
+//     update: owner only (ownerId, ownerEmail, createdAt immutable)
+//     delete: denied
+// - /shops/{shopId}/products/{productId}:
+//     get, list, create, update: owner OR verified branch staff matching branchId
+//     delete: denied
+// - /shops/{shopId}/parties/{partyId}:
+//     get, list, create, update: owner OR verified branch staff matching branchId
+//     delete: denied
+// - /shops/{shopId}/invoices/{invoiceId}:
+//     get, list, create: owner OR verified branch staff matching branchId (create status == 'active', empty updated/cancelled fields, verified same-branch party_id if set)
+//     update: owner OR verified branch staff matching branchId while resource.status == 'active':
+//             branch A (active -> active edit with valid updated_at and immutable identity/type fields)
+//             branch B (active -> cancelled affecting ONLY status, cancelled_at, cancel_reason)
+//     delete: denied (strict accounting audit rule)
+// - /shops/{shopId}/payments/{paymentId}:
+//     get, list, create: owner OR verified branch staff matching branchId (verified same-branch party_id)
+//     update: owner only (branchId, party_id, createdBy immutable)
+//     delete: denied
+// - /shops/{shopId}/expenses/{expenseId}:
+//     get, list, create, update: owner OR verified branch staff matching branchId
+//     delete: owner only
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function hasVerifiedEmail() {
+      return isAuthenticated()
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+
+    function authEmailLower() {
+      return request.auth.token.email.lower();
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string
+        && email.size() >= 5
+        && email.size() <= 320
+        && email == email.lower()
+        && email.matches("^[a-z0-9._%+-]+@[a-z0-9.-]+[.][a-z]{2,}$");
+    }
+
+    function isOptionalEmail(email) {
+      return email is string && (email == '' || isValidEmail(email));
+    }
+
+    function isValidBranchId(b) {
+      return b is string && (b == 'branch_1' || b == 'branch_2');
+    }
+
+    function isValidCurrency(c) {
+      return c is string && (c == 'USD' || c == 'SYP');
+    }
+
+    function isValidIso(s) {
+      return s is string && s.size() >= 10 && s.size() <= 40;
+    }
+
+    function isOptionalIso(s) {
+      return s is string && s.size() <= 40;
+    }
+
+    function shopExists(shopId) {
+      return exists(/databases/$(database)/documents/shops/$(shopId));
+    }
+
+    function getShop(shopId) {
+      return get(/databases/$(database)/documents/shops/$(shopId)).data;
+    }
+
+    function isShopOwner(shopId) {
+      return isAuthenticated()
+        && shopExists(shopId)
+        && getShop(shopId).ownerId == request.auth.uid;
+    }
+
+    function isBranchStaff(shopId, branchId) {
+      return hasVerifiedEmail()
+        && isValidBranchId(branchId)
+        && shopExists(shopId)
+        && (
+          (branchId == 'branch_1'
+            && getShop(shopId).branch1Email != ''
+            && authEmailLower() == getShop(shopId).branch1Email)
+          ||
+          (branchId == 'branch_2'
+            && getShop(shopId).branch2Email != ''
+            && authEmailLower() == getShop(shopId).branch2Email)
+        );
+    }
+
+    function canAccessBranch(shopId, branchId) {
+      return isShopOwner(shopId) || isBranchStaff(shopId, branchId);
+    }
+
+    function isValidBranchParty(shopId, branchId, partyId) {
+      return partyId is string
+        && partyId.size() >= 1
+        && partyId.size() <= 128
+        && exists(/databases/$(database)/documents/shops/$(shopId)/parties/$(partyId))
+        && get(/databases/$(database)/documents/shops/$(shopId)/parties/$(partyId)).data.branchId == branchId;
+    }
+
+    function isConsistentMemberEmails(b1, b2, list) {
+      return list is list
+        && list.size() <= 2
+        && list.toSet().size() == list.size()
+        && (
+          (b1 == '' && b2 == '' && list.size() == 0)
+          || (b1 != '' && b2 == '' && list.size() == 1 && b1 in list)
+          || (b1 == '' && b2 != '' && list.size() == 1 && b2 in list)
+          || (b1 != '' && b2 != '' && b1 == b2 && list.size() == 1 && b1 in list)
+          || (b1 != '' && b2 != '' && b1 != b2 && list.size() == 2 && b1 in list && b2 in list)
+        );
+    }
+
+    function isValidShop(data) {
+      return data.keys().hasAll([
+          'ownerId', 'ownerEmail', 'shopName', 'shopPhone',
+          'branch1Name', 'branch2Name', 'branch1Email', 'branch2Email',
+          'memberEmails', 'hideProfitForStaff', 'defaultExchangeRate',
+          'lowStockThreshold', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'ownerEmail', 'shopName', 'shopPhone',
+          'branch1Name', 'branch2Name', 'branch1Email', 'branch2Email',
+          'memberEmails', 'hideProfitForStaff', 'defaultExchangeRate',
+          'lowStockThreshold', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && isValidEmail(data.ownerEmail)
+        && data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 120
+        && data.shopPhone is string && data.shopPhone.size() <= 40
+        && data.branch1Name is string && data.branch1Name.size() >= 1 && data.branch1Name.size() <= 80
+        && data.branch2Name is string && data.branch2Name.size() >= 1 && data.branch2Name.size() <= 80
+        && isOptionalEmail(data.branch1Email)
+        && isOptionalEmail(data.branch2Email)
+        && isConsistentMemberEmails(data.branch1Email, data.branch2Email, data.memberEmails)
+        && data.hideProfitForStaff is bool
+        && data.defaultExchangeRate is number && data.defaultExchangeRate > 0 && data.defaultExchangeRate <= 100000000
+        && data.lowStockThreshold is number && data.lowStockThreshold >= 0 && data.lowStockThreshold <= 100000
+        && isValidIso(data.createdAt)
+        && isValidIso(data.updatedAt);
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'branchId', 'name', 'model', 'category',
+          'default_buy_price', 'default_sell_price', 'currency',
+          'current_stock', 'created_at', 'createdBy'
+        ])
+        && data.keys().hasOnly([
+          'branchId', 'name', 'model', 'category',
+          'default_buy_price', 'default_sell_price', 'currency',
+          'current_stock', 'created_at', 'createdBy'
+        ])
+        && isValidBranchId(data.branchId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 160
+        && data.model is string && data.model.size() <= 80
+        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
+        && data.default_buy_price is number && data.default_buy_price >= 0
+        && data.default_sell_price is number && data.default_sell_price >= 0
+        && isValidCurrency(data.currency)
+        && data.current_stock is number
+        && isValidIso(data.created_at)
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128;
+    }
+
+    function isValidParty(data) {
+      return data.keys().hasAll([
+          'branchId', 'name', 'phone', 'type', 'notes', 'created_at', 'createdBy'
+        ])
+        && data.keys().hasOnly([
+          'branchId', 'name', 'phone', 'type', 'notes', 'created_at', 'createdBy'
+        ])
+        && isValidBranchId(data.branchId)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 140
+        && data.phone is string && data.phone.size() <= 40
+        && data.type is string && (data.type == 'customer' || data.type == 'supplier')
+        && data.notes is string && data.notes.size() <= 500
+        && isValidIso(data.created_at)
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128;
+    }
+
+    function isValidInvoiceItem(item) {
+      return item is map
+        && item.keys().hasAll(['product_id', 'quantity', 'unit_price', 'buy_price_at_moment', 'serial_numbers'])
+        && item.keys().hasOnly(['product_id', 'quantity', 'unit_price', 'buy_price_at_moment', 'serial_numbers'])
+        && item.product_id is string && item.product_id.size() >= 1 && item.product_id.size() <= 128
+        && item.quantity is number && item.quantity > 0 && item.quantity <= 10000
+        && item.unit_price is number && item.unit_price >= 0
+        && item.buy_price_at_moment is number && item.buy_price_at_moment >= 0
+        && item.serial_numbers is string && item.serial_numbers.size() <= 200;
+    }
+
+    function isValidInvoiceItems(items) {
+      return items is list
+        && items.size() >= 1
+        && items.size() <= 20
+        && isValidInvoiceItem(items[0])
+        && (items.size() < 2 || isValidInvoiceItem(items[1]))
+        && (items.size() < 3 || isValidInvoiceItem(items[2]))
+        && (items.size() < 4 || isValidInvoiceItem(items[3]))
+        && (items.size() < 5 || isValidInvoiceItem(items[4]))
+        && (items.size() < 6 || isValidInvoiceItem(items[5]))
+        && (items.size() < 7 || isValidInvoiceItem(items[6]))
+        && (items.size() < 8 || isValidInvoiceItem(items[7]))
+        && (items.size() < 9 || isValidInvoiceItem(items[8]))
+        && (items.size() < 10 || isValidInvoiceItem(items[9]))
+        && (items.size() < 11 || isValidInvoiceItem(items[10]))
+        && (items.size() < 12 || isValidInvoiceItem(items[11]))
+        && (items.size() < 13 || isValidInvoiceItem(items[12]))
+        && (items.size() < 14 || isValidInvoiceItem(items[13]))
+        && (items.size() < 15 || isValidInvoiceItem(items[14]))
+        && (items.size() < 16 || isValidInvoiceItem(items[15]))
+        && (items.size() < 17 || isValidInvoiceItem(items[16]))
+        && (items.size() < 18 || isValidInvoiceItem(items[17]))
+        && (items.size() < 19 || isValidInvoiceItem(items[18]))
+        && (items.size() < 20 || isValidInvoiceItem(items[19]));
+    }
+
+    function isValidInvoice(data) {
+      return data.keys().hasAll([
+          'branchId', 'invoice_number', 'type', 'party_id', 'invoice_date',
+          'currency', 'exchange_rate', 'total_amount', 'paid_amount',
+          'remaining_amount', 'status', 'notes', 'items',
+          'updated_at', 'cancelled_at', 'cancel_reason', 'createdBy', 'createdByEmail'
+        ])
+        && data.keys().hasOnly([
+          'branchId', 'invoice_number', 'type', 'party_id', 'invoice_date',
+          'currency', 'exchange_rate', 'total_amount', 'paid_amount',
+          'remaining_amount', 'status', 'notes', 'items',
+          'updated_at', 'cancelled_at', 'cancel_reason', 'createdBy', 'createdByEmail'
+        ])
+        && isValidBranchId(data.branchId)
+        && data.invoice_number is number && data.invoice_number >= 1
+        && data.type is string && (data.type == 'sale' || data.type == 'purchase' || data.type == 'opening_balance')
+        && data.party_id is string && data.party_id.size() <= 128
+        && isValidIso(data.invoice_date)
+        && isValidCurrency(data.currency)
+        && data.exchange_rate is number && data.exchange_rate > 0
+        && data.total_amount is number && data.total_amount >= 0
+        && data.paid_amount is number && data.paid_amount >= 0
+        && data.remaining_amount is number && data.remaining_amount >= 0
+        && data.status is string && (data.status == 'active' || data.status == 'cancelled')
+        && data.notes is string && data.notes.size() <= 500
+        && isValidInvoiceItems(data.items)
+        && isOptionalIso(data.updated_at)
+        && isOptionalIso(data.cancelled_at)
+        && data.cancel_reason is string && data.cancel_reason.size() <= 300
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && isOptionalEmail(data.createdByEmail);
+    }
+
+    function isValidPayment(data) {
+      return data.keys().hasAll([
+          'branchId', 'party_id', 'direction', 'amount', 'currency',
+          'target_debt_currency', 'exchange_rate', 'converted_amount',
+          'payment_date', 'notes', 'createdBy'
+        ])
+        && data.keys().hasOnly([
+          'branchId', 'party_id', 'direction', 'amount', 'currency',
+          'target_debt_currency', 'exchange_rate', 'converted_amount',
+          'payment_date', 'notes', 'createdBy'
+        ])
+        && isValidBranchId(data.branchId)
+        && data.party_id is string && data.party_id.size() >= 1 && data.party_id.size() <= 128
+        && data.direction is string && (data.direction == 'in' || data.direction == 'out')
+        && data.amount is number && data.amount > 0
+        && isValidCurrency(data.currency)
+        && isValidCurrency(data.target_debt_currency)
+        && data.exchange_rate is number && data.exchange_rate > 0
+        && data.converted_amount is number && data.converted_amount >= 0
+        && isValidIso(data.payment_date)
+        && data.notes is string && data.notes.size() <= 500
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128;
+    }
+
+    function isValidExpense(data) {
+      return data.keys().hasAll([
+          'branchId', 'title', 'amount', 'currency', 'expense_date', 'notes', 'createdBy'
+        ])
+        && data.keys().hasOnly([
+          'branchId', 'title', 'amount', 'currency', 'expense_date', 'notes', 'createdBy'
+        ])
+        && isValidBranchId(data.branchId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.amount is number && data.amount > 0
+        && isValidCurrency(data.currency)
+        && isValidIso(data.expense_date)
+        && data.notes is string && data.notes.size() <= 500
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128;
+    }
+
+    // ==================== Shop Workspace Document ====================
+    match /shops/{shopId} {
+      allow get: if isAuthenticated() && (
+        shopId == request.auth.uid
+        || (resource != null && resource.data.ownerId == request.auth.uid)
+        || (resource != null && hasVerifiedEmail() && authEmailLower() in resource.data.memberEmails)
+      );
+
+      allow list: if isAuthenticated() && (
+        resource.data.ownerId == request.auth.uid
+        || (hasVerifiedEmail() && authEmailLower() in resource.data.memberEmails)
+      );
+
+      allow create: if hasVerifiedEmail()
+        && shopId == request.auth.uid
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerEmail == authEmailLower()
+        && isValidShop(request.resource.data);
+
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'ownerEmail', 'createdAt'])
+        && isValidShop(request.resource.data);
+
+      allow delete: if false;
+
+      // ==================== Branch Products ====================
+      match /products/{productId} {
+        allow get, list: if canAccessBranch(shopId, resource.data.branchId);
+
+        allow create: if canAccessBranch(shopId, request.resource.data.branchId)
+          && request.resource.data.createdBy == request.auth.uid
+          && isValidProduct(request.resource.data);
+
+        allow update: if canAccessBranch(shopId, resource.data.branchId)
+          && areImmutableFieldsUnchanged(['branchId', 'createdBy', 'created_at'])
+          && isValidProduct(request.resource.data);
+
+        allow delete: if false;
+      }
+
+      // ==================== Branch Customers & Suppliers ====================
+      match /parties/{partyId} {
+        allow get, list: if canAccessBranch(shopId, resource.data.branchId);
+
+        allow create: if canAccessBranch(shopId, request.resource.data.branchId)
+          && request.resource.data.createdBy == request.auth.uid
+          && isValidParty(request.resource.data);
+
+        allow update: if canAccessBranch(shopId, resource.data.branchId)
+          && areImmutableFieldsUnchanged(['branchId', 'createdBy', 'created_at'])
+          && isValidParty(request.resource.data);
+
+        allow delete: if false;
+      }
+
+      // ==================== Branch Invoices (Strict No-Delete Audit Rule) ====================
+      match /invoices/{invoiceId} {
+        allow get, list: if canAccessBranch(shopId, resource.data.branchId);
+
+        allow create: if canAccessBranch(shopId, request.resource.data.branchId)
+          && hasVerifiedEmail()
+          && request.resource.data.createdBy == request.auth.uid
+          && request.resource.data.createdByEmail == authEmailLower()
+          && request.resource.data.status == 'active'
+          && request.resource.data.updated_at == ''
+          && request.resource.data.cancelled_at == ''
+          && request.resource.data.cancel_reason == ''
+          && (
+            request.resource.data.party_id == ''
+            || isValidBranchParty(shopId, request.resource.data.branchId, request.resource.data.party_id)
+          )
+          && isValidInvoice(request.resource.data);
+
+        allow update: if canAccessBranch(shopId, resource.data.branchId)
+          && resource.data.status == 'active'
+          && isValidInvoice(request.resource.data)
+          && (
+            (
+              request.resource.data.status == 'active'
+              && request.resource.data.cancelled_at == ''
+              && request.resource.data.cancel_reason == ''
+              && isValidIso(request.resource.data.updated_at)
+              && areImmutableFieldsUnchanged(['branchId', 'invoice_number', 'type', 'createdBy', 'createdByEmail'])
+              && (
+                request.resource.data.party_id == ''
+                || isValidBranchParty(shopId, resource.data.branchId, request.resource.data.party_id)
+              )
+            )
+            ||
+            (
+              request.resource.data.status == 'cancelled'
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelled_at', 'cancel_reason'])
+              && isValidIso(request.resource.data.cancelled_at)
+              && request.resource.data.cancel_reason.size() >= 1
+            )
+          );
+
+        allow delete: if false;
+      }
+
+      // ==================== Branch Payments (Receipts & Supplier Payouts) ====================
+      match /payments/{paymentId} {
+        allow get, list: if canAccessBranch(shopId, resource.data.branchId);
+
+        allow create: if canAccessBranch(shopId, request.resource.data.branchId)
+          && request.resource.data.createdBy == request.auth.uid
+          && isValidBranchParty(shopId, request.resource.data.branchId, request.resource.data.party_id)
+          && isValidPayment(request.resource.data);
+
+        allow update: if isShopOwner(shopId)
+          && areImmutableFieldsUnchanged(['branchId', 'party_id', 'createdBy'])
+          && isValidPayment(request.resource.data);
+
+        allow delete: if false;
+      }
+
+      // ==================== Branch Daily Expenses ====================
+      match /expenses/{expenseId} {
+        allow get, list: if canAccessBranch(shopId, resource.data.branchId);
+
+        allow create: if canAccessBranch(shopId, request.resource.data.branchId)
+          && request.resource.data.createdBy == request.auth.uid
+          && isValidExpense(request.resource.data);
+
+        allow update: if canAccessBranch(shopId, resource.data.branchId)
+          && areImmutableFieldsUnchanged(['branchId', 'createdBy'])
+          && isValidExpense(request.resource.data);
+
+        allow delete: if isShopOwner(shopId);
+      }
+    }
+  }
+}

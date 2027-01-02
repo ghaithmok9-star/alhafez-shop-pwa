@@ -20,7 +20,7 @@ cp "$ROOT_DIR/icons/icon-512.png" "$ANDROID_DIR/res/mipmap-xxxhdpi/ic_launcher.p
 cp "$ROOT_DIR/icons/icon-192.png" "$ANDROID_DIR/res/mipmap-xxhdpi/ic_launcher.png"
 
 # نسخ ملفات تطبيق الويب (PWA) بالكامل داخل assets/www
-cp "$ROOT_DIR/index.html" "$ROOT_DIR/manifest.json" "$ROOT_DIR/service-worker.js" "$BUILD_DIR/assets/www/"
+cp "$ROOT_DIR/index.html" "$ROOT_DIR/manifest.json" "$ROOT_DIR/service-worker.js" "$ROOT_DIR/firebase-applet-config.json" "$BUILD_DIR/assets/www/"
 cp -r "$ROOT_DIR/css" "$ROOT_DIR/js" "$ROOT_DIR/icons" "$BUILD_DIR/assets/www/"
 
 # 1. تجميع موارد أندرويد (aapt2 compile & link)

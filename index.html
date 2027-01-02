@@ -54,6 +54,11 @@
     </div>
   </header>
 
+  <!-- شريط تبديل الفروع (يظهر تلقائياً عند تفعيل المزامنة السحابية) -->
+  <section id="branch-switcher-bar" class="branch-switcher-bar hidden" aria-label="اختيار الفرع">
+    <div class="branch-switcher-inner" id="branch-switcher-content"></div>
+  </section>
+
   <!-- شريط التذكيرات الذكية داخل التطبيق (يومي / أسبوعي / شهري) -->
   <section id="reminder-banners" class="reminder-banners hidden" aria-live="polite"></section>
 
@@ -105,8 +110,17 @@
         </div>
       </div>
 
+      <!-- بطاقة مقارنة الفرعين (تظهر للمدير عند عرض الكل) -->
+      <div id="home-branch-compare-card" class="card branch-compare-card hidden">
+        <div class="section-row">
+          <h3>🏢 مقارنة الفرعين لهذه الفترة</h3>
+          <span class="muted" style="margin:0; font-size:0.78rem;">اضغط على أي فرع لعرضه لوحده</span>
+        </div>
+        <div class="branch-compare-grid" id="home-branch-compare-grid"></div>
+      </div>
+
       <!-- بطاقة صافي الربح الرئيسية -->
-      <div class="profit-hero-card">
+      <div class="profit-hero-card" id="home-profit-hero-card">
         <div class="profit-hero-top">
           <div>
             <span class="profit-label">صافي الربح للفترة (مفصول حسب العملة)</span>
@@ -336,8 +350,16 @@
         <div id="parties-list" class="cards-stack"></div>
       </div>
 
-      <!-- قسم النسخ الاحتياطي والإعدادات -->
+      <!-- قسم النسخ الاحتياطي والفروع والإعدادات -->
       <div id="subview-backup" class="hidden">
+        <!-- بطاقة ربط الفرعين والمزامنة السحابية الآمنة -->
+        <div class="card cloud-sync-card" id="cloud-sync-card">
+          <h3>☁️ ربط الفرعين والمزامنة السحابية الآمنة</h3>
+          <div id="cloud-sync-body">
+            <p class="muted">جاري تهيئة حالة المزامنة السحابية...</p>
+          </div>
+        </div>
+
         <!-- الحماية الثلاثية للبيانات -->
         <div class="card backup-hero-card">
           <h3>🛡️ نظام الحماية الثلاثي للبيانات</h3>
@@ -441,6 +463,14 @@
       <form id="invoice-form" class="modal-body form-stack">
         <input type="hidden" id="inv-id" />
         <input type="hidden" id="inv-type" value="sale" />
+
+        <div class="form-group hidden" id="inv-branch-group">
+          <label for="inv-branch">الفرع التابع له هذه الفاتورة</label>
+          <select id="inv-branch">
+            <option value="branch_1">الفرع الرئيسي</option>
+            <option value="branch_2">الفرع الثاني</option>
+          </select>
+        </div>
 
         <div class="form-row-2">
           <div class="form-group">
@@ -565,6 +595,13 @@
       </div>
       <form id="product-form" class="modal-body form-stack">
         <input type="hidden" id="prod-id" />
+        <div class="form-group hidden" id="prod-branch-group">
+          <label for="prod-branch">الفرع التابع له هذا الصنف</label>
+          <select id="prod-branch">
+            <option value="branch_1">الفرع الرئيسي</option>
+            <option value="branch_2">الفرع الثاني</option>
+          </select>
+        </div>
         <div class="form-group">
           <label for="prod-name">اسم الصنف *</label>
           <input type="text" id="prod-name" placeholder="مثال: براد الحافظ نوفروست 22 قدم" required />
@@ -674,6 +711,13 @@
       </div>
       <form id="party-form" class="modal-body form-stack">
         <input type="hidden" id="party-id" />
+        <div class="form-group hidden" id="party-branch-group">
+          <label for="party-branch">الفرع التابع له هذا الحساب</label>
+          <select id="party-branch">
+            <option value="branch_1">الفرع الرئيسي</option>
+            <option value="branch_2">الفرع الثاني</option>
+          </select>
+        </div>
         <div class="form-group">
           <label for="party-type">النوع</label>
           <select id="party-type">
@@ -792,6 +836,13 @@
         <button type="button" class="close-btn" data-close-modal="modal-expense-form" aria-label="إغلاق">✕</button>
       </div>
       <form id="expense-form" class="modal-body form-stack">
+        <div class="form-group hidden" id="exp-branch-group">
+          <label for="exp-branch">الفرع التابع له هذا المصروف</label>
+          <select id="exp-branch">
+            <option value="branch_1">الفرع الرئيسي</option>
+            <option value="branch_2">الفرع الثاني</option>
+          </select>
+        </div>
         <div class="form-group">
           <label for="exp-title">بيان المصروف *</label>
           <input type="text" id="exp-title" placeholder="مثال: كهرباء، أجرة نقل، ضيافة، إيجار..." required />
