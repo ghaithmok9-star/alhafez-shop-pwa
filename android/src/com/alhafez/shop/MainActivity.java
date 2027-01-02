@@ -59,8 +59,8 @@ public class MainActivity extends Activity {
             getWindow().setStatusBarColor(Color.parseColor("#0D47A1"));
         }
 
-        // استخدام Chrome Custom Tab عند توفر Chrome لدعم تسجيل دخول Google والمزامنة السحابية بين الفرعين
-        if (tryLaunchChromeCustomTab()) {
+        // فتح التطبيق في متصفح Chrome العادي (وليس Custom Tab) حتى يعمل تسجيل دخول Google بسلاسة بدون فقدان window.opener
+        if (tryLaunchChromeBrowser()) {
             launchedCustomTab = true;
             return;
         }
@@ -73,28 +73,18 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (launchedCustomTab) {
-            // بعد العودة من Custom Tab نغلق الشاشة الوسيطة بسلاسة
             finish();
         }
     }
 
-    private boolean tryLaunchChromeCustomTab() {
+    private boolean tryLaunchChromeBrowser() {
         String chromePkg = findInstalledChromePackage();
         if (chromePkg == null) return false;
 
         try {
             Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(LIVE_PWA_URL));
             intent.setPackage(chromePkg);
-
-            // تفعيل وضع Custom Tabs بدون مكتبات AndroidX خارجية
-            Bundle extras = new Bundle();
-            extras.putBinder("android.support.customtabs.extra.SESSION", null);
-            intent.putExtras(extras);
-            intent.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", Color.parseColor("#0D47A1"));
-            intent.putExtra("android.support.customtabs.extra.ENABLE_URLBAR_HIDING", true);
-            intent.putExtra("android.support.customtabs.extra.TITLE_VISIBILITY", 1);
-            intent.putExtra("android.support.customtabs.extra.SHARE_MENU_ITEM", false);
-
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(intent);
             return true;
         } catch (Exception ignored) {

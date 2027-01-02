@@ -780,6 +780,9 @@ function renderCloudSyncCard() {
         <button type="button" class="btn google-signin-btn btn-block" id="btn-google-signin">
           🔐 تسجيل الدخول بحساب Google لربط الفروع
         </button>
+        <p class="muted" style="margin:4px 0 0; font-size:0.8rem; text-align:center;">
+          💡 نصيحة: بعد تسجيل الدخول اضغط زر <strong>«📲 تثبيت»</strong> في أعلى الشاشة لتثبيت التطبيق بأيقونته المستقلة على الشاشة الرئيسية.
+        </p>
         ${
           inIframe || state.authFallbackLink
             ? `<a class="btn btn-outline-primary btn-block" href="${escapeHtml(standaloneUrl.toString())}" target="_blank" rel="noopener noreferrer">
