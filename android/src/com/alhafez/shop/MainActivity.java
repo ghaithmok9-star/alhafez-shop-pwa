@@ -59,55 +59,46 @@ public class MainActivity extends Activity {
             getWindow().setStatusBarColor(Color.parseColor("#0D47A1"));
         }
 
-        // فتح التطبيق في متصفح Chrome العادي (وليس Custom Tab) حتى يعمل تسجيل دخول Google بسلاسة بدون فقدان window.opener
-        if (tryLaunchChromeBrowser()) {
-            launchedCustomTab = true;
+        // فتح التطبيق مباشرة في متصفح Chrome الكامل (أو المتصفح الافتراضي) ليعمل تسجيل دخول Google والمزامنة والأوفلاين 100%
+        if (tryLaunchBrowser()) {
+            finish();
             return;
         }
 
-        // بديل احتياطي كامل أوفلاين عبر WebView محلي في حال عدم وجود Chrome
+        // بديل احتياطي كامل أوفلاين عبر WebView محلي فقط في حال عدم وجود أي متصفح على الهاتف
         setupOfflineWebView();
     }
 
-    @Override
-    protected void onResume() {
-        super.onResume();
-        if (launchedCustomTab) {
-            finish();
+    private boolean tryLaunchBrowser() {
+        Uri uri = Uri.parse(LIVE_PWA_URL);
+        String[] preferred = new String[]{
+                "com.android.chrome",
+                "com.chrome.beta",
+                "com.sec.android.app.sbrowser"
+        };
+
+        // 1. محاولة فتح Chrome مباشرة
+        for (String pkg : preferred) {
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+                intent.setPackage(pkg);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(intent);
+                return true;
+            } catch (Exception ignored) {
+            }
         }
-    }
 
-    private boolean tryLaunchChromeBrowser() {
-        String chromePkg = findInstalledChromePackage();
-        if (chromePkg == null) return false;
-
+        // 2. فتح المتصفح الافتراضي للنظام (يدعم تسجيل دخول Google والعمل أوفلاين)
         try {
-            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(LIVE_PWA_URL));
-            intent.setPackage(chromePkg);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(intent);
+            Intent fallback = new Intent(Intent.ACTION_VIEW, uri);
+            fallback.addCategory(Intent.CATEGORY_BROWSABLE);
+            fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(fallback);
             return true;
         } catch (Exception ignored) {
             return false;
         }
-    }
-
-    private String findInstalledChromePackage() {
-        PackageManager pm = getPackageManager();
-        String[] candidates = new String[]{
-                "com.android.chrome",
-                "com.chrome.beta",
-                "com.chrome.dev",
-                "com.sec.android.app.sbrowser"
-        };
-        for (String pkg : candidates) {
-            try {
-                pm.getPackageInfo(pkg, 0);
-                return pkg;
-            } catch (Exception ignored) {
-            }
-        }
-        return null;
     }
 
     private void setupOfflineWebView() {
