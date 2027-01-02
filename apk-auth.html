@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0D47A1" />
+  <title>تسجيل الدخول بحساب Google — وكيل الحافظ</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: linear-gradient(160deg, #E3F2FD 0%, #F5F7FA 100%);
+      font-family: "Cairo", "Tahoma", "Segoe UI", Arial, sans-serif;
+      color: #1E293B;
+      direction: rtl;
+    }
+    .card {
+      background: #FFFFFF;
+      border: 2px solid #93C5FD;
+      border-top: 6px solid #0D47A1;
+      border-radius: 20px;
+      padding: 26px 20px;
+      max-width: 420px;
+      width: 100%;
+      text-align: center;
+      box-shadow: 0 12px 32px rgba(13, 71, 161, 0.14);
+    }
+    .logo {
+      width: 60px;
+      height: 60px;
+      line-height: 60px;
+      border-radius: 16px;
+      background: linear-gradient(135deg, #0D47A1, #0288D1);
+      color: #fff;
+      font-size: 30px;
+      margin: 0 auto 12px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 1.25rem;
+      color: #0D47A1;
+    }
+    p {
+      margin: 0 0 18px;
+      font-size: 0.94rem;
+      color: #475569;
+      line-height: 1.6;
+    }
+    .btn {
+      display: block;
+      width: 100%;
+      border: none;
+      border-radius: 13px;
+      padding: 15px 18px;
+      font-size: 1.02rem;
+      font-weight: 800;
+      cursor: pointer;
+      text-decoration: none;
+      font-family: inherit;
+    }
+    .btn-primary {
+      background: #0D47A1;
+      color: #FFFFFF;
+    }
+    .btn-success {
+      background: #1B8A5A;
+      color: #FFFFFF;
+    }
+    .btn:disabled {
+      opacity: 0.65;
+      cursor: wait;
+    }
+    .status {
+      margin-top: 14px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: #0D47A1;
+      min-height: 22px;
+    }
+    .status.error {
+      color: #C62828;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo">⚡</div>
+    <h1>ربط حساب Google بتطبيق وكيل الحافظ</h1>
+    <p id="desc-text">
+      اضغط الزر بالأسفل لاختيار حساب Google الخاص بك، وبعدها ستعود تلقائياً إلى داخل تطبيق <strong>وكيل الحافظ</strong>.
+    </p>
+
+    <button type="button" class="btn btn-primary" id="btn-start-google">
+      🔐 اختيار حساب Google والمتابعة
+    </button>
+
+    <a href="#" class="btn btn-success hidden" id="btn-return-app" style="margin-top:10px;">
+      ⚡ العودة إلى تطبيق وكيل الحافظ الآن
+    </a>
+
+    <div class="status" id="status-msg"></div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.3.1/firebase-app.js';
+    import { getAuth, GoogleAuthProvider, signInWithPopup } from 'https://www.gstatic.com/firebasejs/11.3.1/firebase-auth.js';
+
+    const btnStart = document.getElementById('btn-start-google');
+    const btnReturn = document.getElementById('btn-return-app');
+    const statusMsg = document.getElementById('status-msg');
+    const descText = document.getElementById('desc-text');
+
+    let auth = null;
+
+    async function boot() {
+      try {
+        const res = await fetch('./firebase-applet-config.json');
+        const cfg = await res.json();
+        const app = initializeApp(cfg);
+        auth = getAuth(app);
+      } catch (err) {
+        statusMsg.textContent = 'تعذر تحميل إعدادات الاتصال — تأكد من الإنترنت وأعد المحاولة.';
+        statusMsg.classList.add('error');
+        btnStart.disabled = true;
+      }
+    }
+
+    btnStart.addEventListener('click', async () => {
+      if (!auth) return;
+      btnStart.disabled = true;
+      statusMsg.classList.remove('error');
+      statusMsg.textContent = 'جاري فتح نافذة حسابات Google...';
+
+      try {
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: 'select_account' });
+        const result = await signInWithPopup(auth, provider);
+        const oauthCred = GoogleAuthProvider.credentialFromResult(result);
+        const idToken = oauthCred?.idToken || result?._tokenResponse?.oauthIdToken || '';
+        const accessToken = oauthCred?.accessToken || result?._tokenResponse?.oauthAccessToken || '';
+
+        if (!idToken && !accessToken) {
+          throw new Error('لم يتم استلام رمز التوثيق من Google');
+        }
+
+        const hashParams = new URLSearchParams();
+        if (idToken) hashParams.set('id_token', idToken);
+        if (accessToken) hashParams.set('access_token', accessToken);
+
+        const deepLink = 'alhafezshop://auth-callback#' + hashParams.toString();
+        const intentParts = ['scheme=alhafezshop', 'package=com.alhafez.shop'];
+        if (idToken) intentParts.push('S.id_token=' + encodeURIComponent(idToken));
+        if (accessToken) intentParts.push('S.access_token=' + encodeURIComponent(accessToken));
+        const intentLink = 'intent://auth-callback#Intent;' + intentParts.join(';') + ';end';
+
+        descText.textContent = '';
+        descText.append('✅ تم التحقق من حسابك ');
+        const strongEmail = document.createElement('strong');
+        strongEmail.textContent = result.user?.email || '';
+        descText.append(strongEmail, ' بنجاح! جاري إعادتك إلى تطبيق وكيل الحافظ...');
+        statusMsg.textContent = 'إذا لم يعد التطبيق تلقائياً خلال ثانية، اضغط الزر الأخضر بالأسفل.';
+        btnStart.classList.add('hidden');
+        btnReturn.href = intentLink;
+        btnReturn.classList.remove('hidden');
+
+        // عودة تلقائية فورية إلى تطبيق الـ APK المستقل
+        window.location.href = intentLink;
+        setTimeout(() => {
+          window.location.href = deepLink;
+        }, 450);
+      } catch (err) {
+        btnStart.disabled = false;
+        statusMsg.classList.add('error');
+        statusMsg.textContent = 'تعذر إتمام الدخول: ' + (err?.message || 'أعد المحاولة');
+      }
+    });
+
+    boot();
+  </script>
+</body>
+</html>

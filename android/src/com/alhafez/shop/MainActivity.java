@@ -32,22 +32,20 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.URLDecoder;
-import java.net.URLEncoder;
 import java.util.HashMap;
 import java.util.Map;
 
 /**
- * تطبيق الأندرويد المستقل بالكامل (v3.0.0) — محل كهربائيات وكيل الحافظ
+ * تطبيق الأندرويد المستقل بالكامل (v3.0.1) — محل كهربائيات وكيل الحافظ
  * يعمل 100% داخل نافذة التطبيق المستقلة بملء الشاشة بدون متصفح خارجي،
- * ويدعم تسجيل الدخول الآمن بحساب Google عبر نافذة اختيار حساب مؤقتة (Custom Tab)
- * تعيد المستخدم تلقائياً إلى داخل التطبيق المستقل مع توثيق Firebase Auth والمزامنة السحابية.
+ * ويدعم تسجيل الدخول الآمن بحساب Google عبر جسر Firebase الرسمي (apk-auth.html)
+ * الذي يعيد المستخدم تلقائياً إلى داخل التطبيق المستقل مع توثيق Firebase Auth والمزامنة السحابية.
  */
 public class MainActivity extends Activity {
 
     private static final String VIRTUAL_HOST = "alhafez.local";
     private static final String START_URL = "https://" + VIRTUAL_HOST + "/index.html";
-    private static final String OAUTH_CLIENT_ID = "1086292745743-atoecvbv3brrf9ersqldfv9h1udb0q2e.apps.googleusercontent.com";
-    private static final String OAUTH_REDIRECT_URI = "https://alhafez-shop-1086292745743.europe-west2.run.app";
+    private static final String APK_AUTH_URL = "https://alhafez-shop-1086292745743.europe-west2.run.app/apk-auth.html";
     private static final int REQ_FILE_CHOOSER = 1001;
 
     private WebView webView;
@@ -55,6 +53,7 @@ public class MainActivity extends Activity {
     private long lastBackPressed = 0L;
     private boolean pageLoaded = false;
     private String pendingIdToken = null;
+    private String pendingAccessToken = null;
     private String pendingAuthError = null;
 
     @Override
@@ -84,6 +83,7 @@ public class MainActivity extends Activity {
         Uri data = intent.getData();
 
         String idToken = intent.getStringExtra("id_token");
+        String accessToken = intent.getStringExtra("access_token");
         String authError = intent.getStringExtra("auth_error");
 
         if (data != null && "alhafezshop".equalsIgnoreCase(data.getScheme())) {
@@ -99,6 +99,7 @@ public class MainActivity extends Activity {
                         } catch (Exception ignored) {
                         }
                         if ("id_token".equals(k)) idToken = v;
+                        else if ("access_token".equals(k)) accessToken = v;
                         else if ("error".equals(k)) authError = v;
                     }
                 }
@@ -107,14 +108,22 @@ public class MainActivity extends Activity {
                 String qToken = data.getQueryParameter("id_token");
                 if (qToken != null && !qToken.isEmpty()) idToken = qToken;
             }
+            if (accessToken == null || accessToken.isEmpty()) {
+                String qAccess = data.getQueryParameter("access_token");
+                if (qAccess != null && !qAccess.isEmpty()) accessToken = qAccess;
+            }
             if (authError == null || authError.isEmpty()) {
                 String qErr = data.getQueryParameter("error");
                 if (qErr != null && !qErr.isEmpty()) authError = qErr;
             }
         }
 
-        if (idToken != null && !idToken.isEmpty()) {
-            pendingIdToken = idToken;
+        boolean hasId = idToken != null && !idToken.isEmpty();
+        boolean hasAccess = accessToken != null && !accessToken.isEmpty();
+
+        if (hasId || hasAccess) {
+            pendingIdToken = hasId ? idToken : "";
+            pendingAccessToken = hasAccess ? accessToken : "";
             pendingAuthError = null;
             deliverPendingAuthToWebView();
         } else if (authError != null && !authError.isEmpty()) {
@@ -126,12 +135,16 @@ public class MainActivity extends Activity {
     private void deliverPendingAuthToWebView() {
         if (webView == null || !pageLoaded) return;
 
-        if (pendingIdToken != null) {
-            final String token = pendingIdToken;
+        if ((pendingIdToken != null && !pendingIdToken.isEmpty())
+                || (pendingAccessToken != null && !pendingAccessToken.isEmpty())) {
+            final String idTok = pendingIdToken != null ? pendingIdToken : "";
+            final String accTok = pendingAccessToken != null ? pendingAccessToken : "";
             pendingIdToken = null;
-            final String jsArg = JSONObject.quote(token);
+            pendingAccessToken = null;
+            final String jsId = JSONObject.quote(idTok);
+            final String jsAcc = JSONObject.quote(accTok);
             runOnUiThread(() -> webView.evaluateJavascript(
-                    "(function(){ window.__pendingNativeIdToken = " + jsArg + "; if (typeof window.__completeNativeGoogleSignIn === 'function') { window.__completeNativeGoogleSignIn(" + jsArg + "); } })()",
+                    "(function(){ window.__pendingNativeTokens = {idToken: " + jsId + ", accessToken: " + jsAcc + "}; if (typeof window.__completeNativeGoogleSignIn === 'function') { window.__completeNativeGoogleSignIn(" + jsId + ", " + jsAcc + "); } })()",
                     null
             ));
         } else if (pendingAuthError != null) {
@@ -343,33 +356,18 @@ public class MainActivity extends Activity {
         public void startGoogleSignIn(String nonce) {
             runOnUiThread(() -> {
                 try {
-                    String safeNonce = (nonce == null || nonce.trim().isEmpty())
-                            ? String.valueOf(System.currentTimeMillis())
-                            : nonce.trim();
-
-                    String authUrl = "https://accounts.google.com/o/oauth2/v2/auth"
-                            + "?client_id=" + URLEncoder.encode(OAUTH_CLIENT_ID, "UTF-8")
-                            + "&redirect_uri=" + URLEncoder.encode(OAUTH_REDIRECT_URI, "UTF-8")
-                            + "&response_type=id_token"
-                            + "&scope=" + URLEncoder.encode("openid email profile", "UTF-8")
-                            + "&prompt=select_account"
-                            + "&nonce=" + URLEncoder.encode(safeNonce, "UTF-8")
-                            + "&state=alhafez_apk_auth";
-
-                    Uri uri = Uri.parse(authUrl);
+                    // فتح صفحة جسر Firebase الرسمية في المتصفح العادي (وليس Custom Tab)
+                    // حتى تبقى نافذة اختيار حساب Google (signInWithPopup) متصلة وتعود فوراً للتطبيق المستقل
+                    Uri uri = Uri.parse(APK_AUTH_URL);
                     String[] preferred = new String[]{"com.android.chrome", "com.chrome.beta", "com.sec.android.app.sbrowser"};
                     boolean launched = false;
 
                     for (String pkg : preferred) {
                         try {
-                            Intent ct = new Intent(Intent.ACTION_VIEW, uri);
-                            ct.setPackage(pkg);
-                            Bundle extras = new Bundle();
-                            extras.putBinder("android.support.customtabs.extra.SESSION", null);
-                            ct.putExtras(extras);
-                            ct.putExtra("android.support.customtabs.extra.TOOLBAR_COLOR", Color.parseColor("#0D47A1"));
-                            ct.putExtra("android.support.customtabs.extra.TITLE_VISIBILITY", 1);
-                            startActivity(ct);
+                            Intent browserIntent = new Intent(Intent.ACTION_VIEW, uri);
+                            browserIntent.setPackage(pkg);
+                            browserIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            startActivity(browserIntent);
                             launched = true;
                             break;
                         } catch (Exception ignored) {
@@ -379,6 +377,7 @@ public class MainActivity extends Activity {
                     if (!launched) {
                         Intent fallback = new Intent(Intent.ACTION_VIEW, uri);
                         fallback.addCategory(Intent.CATEGORY_BROWSABLE);
+                        fallback.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                         startActivity(fallback);
                     }
                 } catch (Exception e) {

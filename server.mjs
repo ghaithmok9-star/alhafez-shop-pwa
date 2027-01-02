@@ -22,6 +22,7 @@ const MIME = {
 
 const ALLOWED_TOP = new Set([
   'index.html',
+  'apk-auth.html',
   'manifest.json',
   'service-worker.js',
   'firebase-applet-config.json',

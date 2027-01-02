@@ -21,41 +21,6 @@
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
 
   <link rel="stylesheet" href="./css/style.css" />
-  <script>
-    // جسر عودة فوري لتطبيق الأندرويد المستقل (APK) بعد اختيار حساب Google
-    (function () {
-      var h = window.location.hash || '';
-      if (h.indexOf('state=alhafez_apk_auth') !== -1) {
-        var params = new URLSearchParams(h.slice(1));
-        var idToken = params.get('id_token') || '';
-        var err = params.get('error') || '';
-        var deepLink = idToken
-          ? 'alhafezshop://auth-callback#id_token=' + encodeURIComponent(idToken)
-          : 'alhafezshop://auth-callback#error=' + encodeURIComponent(err || 'cancelled');
-        var intentLink = idToken
-          ? 'intent://auth-callback#Intent;scheme=alhafezshop;package=com.alhafez.shop;S.id_token=' + encodeURIComponent(idToken) + ';end'
-          : 'intent://auth-callback#Intent;scheme=alhafezshop;package=com.alhafez.shop;S.auth_error=' + encodeURIComponent(err || 'cancelled') + ';end';
-
-        window.__APK_AUTH_REDIRECT__ = { deepLink: deepLink, intentLink: intentLink, ok: Boolean(idToken) };
-
-        try {
-          window.location.replace(deepLink);
-        } catch (e) {}
-
-        document.addEventListener('DOMContentLoaded', function () {
-          document.body.innerHTML =
-            '<div style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#F5F7FA;font-family:Cairo,Tahoma,sans-serif;direction:rtl;text-align:center;">' +
-              '<div style="background:#fff;border:2px solid #93C5FD;border-radius:20px;padding:28px 22px;max-width:400px;width:100%;box-shadow:0 10px 30px rgba(13,71,161,0.12);">' +
-                '<div style="font-size:48px;margin-bottom:8px;">' + (idToken ? '✅' : '⚠️') + '</div>' +
-                '<h2 style="margin:0 0 10px;color:#0D47A1;font-size:20px;">' + (idToken ? 'تم التحقق من حساب Google بنجاح!' : 'لم يكتمل تسجيل الدخول') + '</h2>' +
-                '<p style="color:#475569;font-size:14px;margin:0 0 18px;">اضغط الزر أدناه للعودة مباشرة إلى تطبيق <strong>وكيل الحافظ</strong>.</p>' +
-                '<a href="' + intentLink + '" style="display:block;background:#0D47A1;color:#fff;text-decoration:none;padding:14px 18px;border-radius:12px;font-weight:800;font-size:16px;">⚡ العودة إلى تطبيق وكيل الحافظ</a>' +
-              '</div>' +
-            '</div>';
-        });
-      }
-    })();
-  </script>
 </head>
 <body>
   <!-- الترويسة العلوية الثابتة -->

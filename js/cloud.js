@@ -234,8 +234,11 @@ export async function initCloudSync(onChange) {
       await resolveUserShopAndSubscribe(user);
     });
 
-    if (window.__pendingNativeIdToken) {
-      finishNativeSignInWithIdToken(window.__pendingNativeIdToken);
+    if (window.__pendingNativeTokens) {
+      finishNativeSignInWithTokens(
+        window.__pendingNativeTokens.idToken,
+        window.__pendingNativeTokens.accessToken
+      );
     }
 
     notifyChange();
@@ -354,16 +357,16 @@ async function resolveUserShopAndSubscribe(user) {
 let nativeSignInResolve = null;
 let nativeSignInReject = null;
 
-async function finishNativeSignInWithIdToken(idToken) {
-  if (!idToken || !cloudState.sdkLoaded || !cloudState.auth || !cloudState.authMod) {
-    window.__pendingNativeIdToken = idToken;
+async function finishNativeSignInWithTokens(idToken, accessToken = '') {
+  if ((!idToken && !accessToken) || !cloudState.sdkLoaded || !cloudState.auth || !cloudState.authMod) {
+    window.__pendingNativeTokens = { idToken, accessToken };
     return;
   }
   try {
     const { GoogleAuthProvider, signInWithCredential } = cloudState.authMod;
-    const credential = GoogleAuthProvider.credential(idToken);
+    const credential = GoogleAuthProvider.credential(idToken || null, accessToken || null);
     const cred = await signInWithCredential(cloudState.auth, credential);
-    window.__pendingNativeIdToken = null;
+    window.__pendingNativeTokens = null;
     if (nativeSignInResolve) {
       nativeSignInResolve(cred.user);
       nativeSignInResolve = null;
@@ -379,8 +382,8 @@ async function finishNativeSignInWithIdToken(idToken) {
   }
 }
 
-window.__completeNativeGoogleSignIn = (idToken) => {
-  finishNativeSignInWithIdToken(idToken);
+window.__completeNativeGoogleSignIn = (idToken, accessToken = '') => {
+  finishNativeSignInWithTokens(idToken, accessToken);
 };
 
 window.__nativeGoogleSignInError = (msg) => {
